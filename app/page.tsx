@@ -1,0 +1,1666 @@
+'use client';
+
+import React, { useState, useEffect, useRef } from 'react';
+import { supabase } from '@/lib/supabase';
+import {
+  Camera, Send, Sparkles, Wrench, HeartHandshake, HardHat,
+  MapPin, ShieldAlert, CheckCircle2, Star, User, LogOut,
+  Plus, Clock, Euro, Phone, Mail, Edit3, X, ChevronRight,
+  AlertTriangle, Loader2, Award, Image as ImageIcon
+} from 'lucide-react';
+
+// Slovenski kraji za izbiro
+const SLOVENIAN_CITIES = [
+  'Ljubljana', 'Maribor', 'Celje', 'Kranj', 'Koper', 'Novo mesto',
+  'Velenje', 'Nova Gorica', 'Ptuj', 'Murska Sobota', 'Slovenska Bistrica',
+  'Oplotnica', 'Domžale', 'Kamnik', 'Škofja Loka', 'Izola', 'Postojna', 'Slovenj Gradec'
+];
+
+interface Profile {
+  id: string;
+  email: string;
+  role: 'user' | 'contractor';
+  full_name: string;
+  company_name?: string;
+  tax_id?: string;
+  city: string;
+  phone?: string;
+  bio: string;
+  skills: string[];
+  available_for_neighbor_help: boolean;
+  is_verified: boolean;
+  created_at: string;
+}
+
+interface AIAnalysis {
+  title: string;
+  category: string;
+  riskLevel: 'low' | 'high';
+  riskReason: string;
+  diy: {
+    feasible: boolean;
+    estimatedCost: string;
+    estimatedTime: string;
+    tools: string[];
+    materials: string[];
+    steps: string[];
+  };
+  neighborSummary: string;
+  contractorSummary: string;
+}
+
+interface Offer {
+  id: string;
+  request_id: string;
+  provider_id: string;
+  offer_type: 'neighbor' | 'contractor';
+  price: number | null;
+  availability: string;
+  message: string;
+  status: 'pending' | 'accepted' | 'rejected';
+  created_at: string;
+  provider?: Profile;
+}
+
+interface RequestItem {
+  id: string;
+  user_id: string;
+  title: string;
+  description: string;
+  category: string;
+  city: string;
+  image_url: string | null;
+  service_level: 'diy' | 'neighbor' | 'contractor';
+  risk_level: 'low' | 'high';
+  ai_analysis: AIAnalysis;
+  status: 'open' | 'assigned' | 'completed' | 'cancelled';
+  selected_offer_id: string | null;
+  created_at: string;
+  author?: Profile;
+  offers?: Offer[];
+}
+
+interface Review {
+  id: string;
+  request_id: string;
+  reviewer_id: string;
+  reviewee_id: string;
+  rating: number;
+  tags: string[];
+  comment: string;
+  created_at: string;
+  reviewer?: Profile;
+}
+
+export default function PopraviSiApp() {
+  // Avtentikacija in profili
+  const [currentUser, setCurrentUser] = useState<Profile | null>(null);
+  const [allProfiles, setAllProfiles] = useState<Record<string, Profile>>({});
+  const [allReviews, setAllReviews] = useState<Review[]>([]);
+  const [loadingAuth, setLoadingAuth] = useState(true);
+
+  // Navigacija
+  const [activeTab, setActiveTab] = useState<'new' | 'my_requests' | 'neighbor_feed' | 'contractor_feed' | 'profile'>('new');
+  const [showAuthModal, setShowAuthModal] = useState(false);
+  const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
+  const [viewedProfileId, setViewedProfileId] = useState<string | null>(null);
+
+  // Registracija / Prijava polja
+  const [authEmail, setAuthEmail] = useState('');
+  const [authPassword, setAuthPassword] = useState('');
+  const [regRole, setRegRole] = useState<'user' | 'contractor'>('user');
+  const [regName, setRegName] = useState('');
+  const [regCompany, setRegCompany] = useState('');
+  const [regTaxId, setRegTaxId] = useState('');
+  const [regCity, setRegCity] = useState('Slovenska Bistrica');
+  const [regPhone, setRegPhone] = useState('');
+  const [regAgreed, setRegAgreed] = useState(false);
+  const [authError, setAuthError] = useState('');
+  const [authSubmitting, setAuthSubmitting] = useState(false);
+
+  // Vnos nove težave
+  const [description, setDescription] = useState('');
+  const [city, setCity] = useState('Slovenska Bistrica');
+  const [imageFile, setImageFile] = useState<File | null>(null);
+  const [imagePreview, setImagePreview] = useState<string | null>(null);
+  const [analyzing, setAnalyzing] = useState(false);
+  const [aiResult, setAiResult] = useState<AIAnalysis | null>(null);
+  const [selectedPath, setSelectedPath] = useState<'diy' | 'neighbor' | 'contractor' | null>(null);
+  const [publishing, setPublishing] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  // Seznam vseh oglasov iz baze
+  const [requests, setRequests] = useState<RequestItem[]>([]);
+  const [loadingData, setLoadingData] = useState(false);
+
+  // Oddaja ponudbe (Sosed ali Mojster)
+  const [offeringRequestId, setOfferingRequestId] = useState<string | null>(null);
+  const [offerPrice, setOfferPrice] = useState('');
+  const [offerAvailability, setOfferAvailability] = useState('Danes popoldne ali jutri');
+  const [offerMessage, setOfferMessage] = useState('');
+  const [submittingOffer, setSubmittingOffer] = useState(false);
+
+  // Oddaja ocene (Rating)
+  const [reviewModal, setReviewModal] = useState<{ requestId: string; targetUser: Profile; isContractor: boolean } | null>(null);
+  const [reviewRating, setReviewRating] = useState(5);
+  const [reviewTags, setReviewTags] = useState<string[]>([]);
+  const [reviewComment, setReviewComment] = useState('');
+  const [submittingReview, setSubmittingReview] = useState(false);
+
+  // Urejanje lastnega profila
+  const [editName, setEditName] = useState('');
+  const [editCompany, setEditCompany] = useState('');
+  const [editCity, setEditCity] = useState('');
+  const [editPhone, setEditPhone] = useState('');
+  const [editBio, setEditBio] = useState('');
+  const [editSkills, setEditSkills] = useState('');
+  const [editNeighborAvailable, setEditNeighborAvailable] = useState(true);
+  const [savingProfile, setSavingProfile] = useState(false);
+
+  // Inicializacija seje in nalaganje podatkov
+  useEffect(() => {
+    checkUser();
+    fetchAllData();
+  }, []);
+
+  async function checkUser() {
+    setLoadingAuth(true);
+    const { data: { session } } = await supabase.auth.getSession();
+    if (session?.user) {
+      const { data: profile } = await supabase
+        .from('profiles')
+        .select('*')
+        .eq('id', session.user.id)
+        .single();
+      if (profile) {
+        setCurrentUser(profile);
+        setCity(profile.city);
+        syncEditFields(profile);
+        if (profile.role === 'contractor') {
+          setActiveTab('contractor_feed');
+        }
+      }
+    }
+    setLoadingAuth(false);
+  }
+
+  function syncEditFields(p: Profile) {
+    setEditName(p.full_name || '');
+    setEditCompany(p.company_name || '');
+    setEditCity(p.city || 'Ljubljana');
+    setEditPhone(p.phone || '');
+    setEditBio(p.bio || '');
+    setEditSkills((p.skills || []).join(', '));
+    setEditNeighborAvailable(p.available_for_neighbor_help);
+  }
+
+  async function fetchAllData() {
+    setLoadingData(true);
+    // 1. Naloži vse profile
+    const { data: profilesData } = await supabase.from('profiles').select('*');
+    const profMap: Record<string, Profile> = {};
+    (profilesData || []).forEach((p: Profile) => {
+      profMap[p.id] = p;
+    });
+    setAllProfiles(profMap);
+
+    // 2. Naloži vse ocene
+    const { data: reviewsData } = await supabase
+      .from('reviews')
+      .select('*')
+      .order('created_at', { ascending: false });
+    const enrichedReviews = (reviewsData || []).map((r: Review) => ({
+      ...r,
+      reviewer: profMap[r.reviewer_id],
+    }));
+    setAllReviews(enrichedReviews);
+
+    // 3. Naloži vse oglase in ponudbe
+    const { data: reqData } = await supabase
+      .from('requests')
+      .select('*')
+      .order('created_at', { ascending: false });
+
+    const { data: offData } = await supabase
+      .from('offers')
+      .select('*')
+      .order('created_at', { ascending: true });
+
+    const enrichedRequests: RequestItem[] = (reqData || []).map((req: RequestItem) => {
+      const reqOffers = (offData || [])
+        .filter((o: Offer) => o.request_id === req.id)
+        .map((o: Offer) => ({
+          ...o,
+          provider: profMap[o.provider_id],
+        }));
+      return {
+        ...req,
+        author: profMap[req.user_id],
+        offers: reqOffers,
+      };
+    });
+
+    setRequests(enrichedRequests);
+    setLoadingData(false);
+  }
+
+  // Izračun povprečne ocene uporabnika
+  function getUserRatingStats(userId: string) {
+    const userReviews = allReviews.filter((r) => r.reviewee_id === userId);
+    if (userReviews.length === 0) return { avg: null, count: 0, reviews: [] };
+    const sum = userReviews.reduce((acc, r) => acc + r.rating, 0);
+    return {
+      avg: (sum / userReviews.length).toFixed(1),
+      count: userReviews.length,
+      reviews: userReviews,
+    };
+  }
+
+  // Prijava / Registracija
+  async function handleAuthSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setAuthError('');
+    setAuthSubmitting(true);
+
+    try {
+      if (authMode === 'login') {
+        const { data, error } = await supabase.auth.signInWithPassword({
+          email: authEmail,
+          password: authPassword,
+        });
+        if (error) throw error;
+        if (data.user) {
+          await checkUser();
+          await fetchAllData();
+          setShowAuthModal(false);
+        }
+      } else {
+        if (!regAgreed) {
+          throw new Error('Potrditi morate pogoje uporabe.');
+        }
+        if (regRole === 'contractor' && (!regCompany || !regTaxId)) {
+          throw new Error('Za registracijo podjetja vnesite naziv podjetja in davčno številko.');
+        }
+
+        const { data, error } = await supabase.auth.signUp({
+          email: authEmail,
+          password: authPassword,
+        });
+        if (error) throw error;
+
+        if (data.user) {
+          const newProfile = {
+            id: data.user.id,
+            email: authEmail,
+            role: regRole,
+            full_name: regName,
+            company_name: regRole === 'contractor' ? regCompany : null,
+            tax_id: regRole === 'contractor' ? regTaxId : null,
+            city: regCity,
+            phone: regPhone,
+            bio: regRole === 'contractor' ? `Registriran izvajalec storitev (${regCompany}).` : 'Član skupnosti Popravi.si.',
+            skills: [],
+            available_for_neighbor_help: regRole === 'user',
+            is_verified: regRole === 'contractor', // Za MVP testiranje takoj označimo
+          };
+
+          const { error: profError } = await supabase.from('profiles').insert([newProfile]);
+          if (profError) throw profError;
+
+          await checkUser();
+          await fetchAllData();
+          setShowAuthModal(false);
+        }
+      }
+    } catch (err: any) {
+      setAuthError(err.message || 'Napaka pri prijavi/registraciji.');
+    } finally {
+      setAuthSubmitting(false);
+    }
+  }
+
+  async function handleLogout() {
+    await supabase.auth.signOut();
+    setCurrentUser(null);
+    setActiveTab('new');
+  }
+
+  // Nalaganje slike v predogled
+  function handleImageSelect(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setImageFile(file);
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      setImagePreview(reader.result as string);
+    };
+    reader.readAsDataURL(file);
+  }
+
+  // Klic pravega Gemini AI API-ja
+  async function handleAnalyzeWithAI() {
+    if (!description.trim() && !imagePreview) return;
+    setAnalyzing(true);
+    setAiResult(null);
+    setSelectedPath(null);
+
+    try {
+      let imageBase64 = null;
+      let mimeType = null;
+      if (imagePreview && imageFile) {
+        imageBase64 = imagePreview.split(',')[1];
+        mimeType = imageFile.type;
+      }
+
+      const res = await fetch('/api/analyze', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ description, imageBase64, mimeType }),
+      });
+
+      const data = await res.json();
+      if (!res.ok) {
+        alert(data.error || 'Napaka pri AI analizi.');
+        return;
+      }
+
+      setAiResult(data);
+      if (data.riskLevel === 'high') {
+        setSelectedPath('contractor');
+      }
+    } catch (err) {
+      alert('Napaka pri povezavi s strežnikom.');
+    } finally {
+      setAnalyzing(false);
+    }
+  }
+
+  // Objava oglasa v bazo (Sosedska pomoč ali Mojster)
+  async function handlePublishRequest(level: 'neighbor' | 'contractor') {
+    if (!currentUser) {
+      setShowAuthModal(true);
+      return;
+    }
+    if (!aiResult) return;
+
+    setPublishing(true);
+    try {
+      let uploadedImageUrl: string | null = null;
+
+      // Če je priložena slika, jo naloži v Supabase Storage
+      if (imageFile) {
+        const fileExt = imageFile.name.split('.').pop();
+        const fileName = `${currentUser.id}-${Date.now()}.${fileExt}`;
+        const { error: uploadError } = await supabase.storage
+          .from('request-images')
+          .upload(fileName, imageFile);
+
+        if (!uploadError) {
+          const { data: urlData } = supabase.storage
+            .from('request-images')
+            .getPublicUrl(fileName);
+          uploadedImageUrl = urlData.publicUrl;
+        }
+      }
+
+      const { error } = await supabase.from('requests').insert([
+        {
+          user_id: currentUser.id,
+          title: aiResult.title,
+          description: description || aiResult.title,
+          category: aiResult.category,
+          city: city,
+          image_url: uploadedImageUrl,
+          service_level: level,
+          risk_level: aiResult.riskLevel,
+          ai_analysis: aiResult,
+          status: 'open',
+        },
+      ]);
+
+      if (error) throw error;
+
+      // Počisti obrazec in osveži podatke
+      setDescription('');
+      setImageFile(null);
+      setImagePreview(null);
+      setAiResult(null);
+      setSelectedPath(null);
+      await fetchAllData();
+      setActiveTab('my_requests');
+    } catch (err: any) {
+      alert('Napaka pri objavi oglasa: ' + err.message);
+    } finally {
+      setPublishing(false);
+    }
+  }
+
+  // Oddaja ponudbe (Sosed ali Mojster)
+  async function handleSubmitOffer(req: RequestItem) {
+    if (!currentUser) return;
+    setSubmittingOffer(true);
+    try {
+      const isContractor = currentUser.role === 'contractor';
+      const { error } = await supabase.from('offers').insert([
+        {
+          request_id: req.id,
+          provider_id: currentUser.id,
+          offer_type: isContractor ? 'contractor' : 'neighbor',
+          price: isContractor ? Number(offerPrice) || 0 : null,
+          availability: offerAvailability,
+          message: offerMessage,
+          status: 'pending',
+        },
+      ]);
+
+      if (error) throw error;
+      setOfferingRequestId(null);
+      setOfferPrice('');
+      setOfferMessage('');
+      await fetchAllData();
+    } catch (err: any) {
+      alert('Napaka pri oddaji ponudbe: ' + err.message);
+    } finally {
+      setSubmittingOffer(false);
+    }
+  }
+
+  // Izbira ponudnika s strani naročnika
+  async function handleSelectOffer(reqId: string, offerId: string) {
+    try {
+      await supabase
+        .from('requests')
+        .update({ status: 'assigned', selected_offer_id: offerId })
+        .eq('id', reqId);
+
+      await supabase
+        .from('offers')
+        .update({ status: 'accepted' })
+        .eq('id', offerId);
+
+      await supabase
+        .from('offers')
+        .update({ status: 'rejected' })
+        .eq('request_id', reqId)
+        .neq('id', offerId);
+
+      await fetchAllData();
+    } catch (err: any) {
+      alert('Napaka pri izbiri ponudnika: ' + err.message);
+    }
+  }
+
+  // Zaključek dela in oddaja ocene
+  async function handleSubmitReview(e: React.FormEvent) {
+    e.preventDefault();
+    if (!currentUser || !reviewModal) return;
+    setSubmittingReview(true);
+    try {
+      await supabase.from('reviews').insert([
+        {
+          request_id: reviewModal.requestId,
+          reviewer_id: currentUser.id,
+          reviewee_id: reviewModal.targetUser.id,
+          rating: reviewRating,
+          tags: reviewTags,
+          comment: reviewComment,
+        },
+      ]);
+
+      // Če naročnik ocenjuje izvajalca, označi oglas kot zaključen
+      if (currentUser.role === 'user') {
+        await supabase
+          .from('requests')
+          .update({ status: 'completed' })
+          .eq('id', reviewModal.requestId);
+      }
+
+      setReviewModal(null);
+      setReviewRating(5);
+      setReviewTags([]);
+      setReviewComment('');
+      await fetchAllData();
+    } catch (err: any) {
+      alert('Napaka pri oddaji ocene: ' + err.message);
+    } finally {
+      setSubmittingReview(false);
+    }
+  }
+
+  // Shranjevanje urejenega profila
+  async function handleSaveProfile(e: React.FormEvent) {
+    e.preventDefault();
+    if (!currentUser) return;
+    setSavingProfile(true);
+    try {
+      const parsedSkills = editSkills
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
+
+      const { error } = await supabase
+        .from('profiles')
+        .update({
+          full_name: editName,
+          company_name: currentUser.role === 'contractor' ? editCompany : null,
+          city: editCity,
+          phone: editPhone,
+          bio: editBio,
+          skills: parsedSkills,
+          available_for_neighbor_help: editNeighborAvailable,
+        })
+        .eq('id', currentUser.id);
+
+      if (error) throw error;
+      await checkUser();
+      await fetchAllData();
+      alert('Profil je bil uspešno posodobljen!');
+    } catch (err: any) {
+      alert('Napaka pri shranjevanju profila: ' + err.message);
+    } finally {
+      setSavingProfile(false);
+    }
+  }
+
+  // Pomožna komponenta za prikaz klikljivega imena in ocene
+  function UserBadge({ profile }: { profile?: Profile }) {
+    if (!profile) return <span className="text-zinc-500">Neznan uporabnik</span>;
+    const stats = getUserRatingStats(profile.id);
+    const displayName = profile.role === 'contractor' && profile.company_name ? profile.company_name : profile.full_name;
+
+    return (
+      <button
+        type="button"
+        onClick={() => setViewedProfileId(profile.id)}
+        className="inline-flex items-center gap-1.5 text-left hover:underline font-medium text-zinc-900"
+      >
+        <span>{displayName}</span>
+        {profile.is_verified && (
+          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+        )}
+        <span className="inline-flex items-center gap-0.5 text-xs font-normal text-amber-600 bg-amber-50 px-1.5 py-0.5 rounded-full">
+          <Star className="w-3 h-3 fill-amber-500 text-amber-500" />
+          {stats.avg ? `${stats.avg} (${stats.count})` : 'Nov'}
+        </span>
+      </button>
+    );
+  }
+
+  if (loadingAuth) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-zinc-50 text-zinc-500">
+        <Loader2 className="w-6 h-6 animate-spin mr-2" /> Nalaganje Popravi.si...
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-screen bg-zinc-50 text-zinc-900 font-sans">
+      {/* ZGORNJA NAVIGACIJA */}
+      <header className="sticky top-0 z-30 bg-white/90 backdrop-blur border-b border-zinc-200">
+        <div className="max-w-3xl mx-auto px-4 h-14 flex items-center justify-between">
+          <button
+            onClick={() => setActiveTab(currentUser?.role === 'contractor' ? 'contractor_feed' : 'new')}
+            className="flex items-center gap-2 font-bold text-lg tracking-tight"
+          >
+            <div className="w-7 h-7 rounded-lg bg-zinc-900 text-white flex items-center justify-center">
+              <Wrench className="w-4 h-4" />
+            </div>
+            <span>Popravi<span className="text-emerald-600">.si</span></span>
+          </button>
+
+          <nav className="flex items-center gap-1 sm:gap-2 text-sm">
+            {!currentUser ? (
+              <button
+                onClick={() => { setAuthMode('login'); setShowAuthModal(true); }}
+                className="px-3.5 py-1.5 rounded-lg bg-zinc-900 text-white font-medium hover:bg-zinc-800 transition"
+              >
+                Prijava / Registracija
+              </button>
+            ) : (
+              <>
+                {currentUser.role === 'user' && (
+                  <>
+                    <button
+                      onClick={() => setActiveTab('new')}
+                      className={`px-2.5 py-1.5 rounded-lg font-medium transition ${activeTab === 'new' ? 'bg-zinc-900 text-white' : 'text-zinc-600 hover:bg-zinc-100'}`}
+                    >
+                      + Težava
+                    </button>
+                    <button
+                      onClick={() => setActiveTab('my_requests')}
+                      className={`px-2.5 py-1.5 rounded-lg font-medium transition ${activeTab === 'my_requests' ? 'bg-zinc-900 text-white' : 'text-zinc-600 hover:bg-zinc-100'}`}
+                    >
+                      Moje ({requests.filter((r) => r.user_id === currentUser.id).length})
+                    </button>
+                    {currentUser.available_for_neighbor_help && (
+                      <button
+                        onClick={() => setActiveTab('neighbor_feed')}
+                        className={`px-2.5 py-1.5 rounded-lg font-medium transition ${activeTab === 'neighbor_feed' ? 'bg-emerald-600 text-white' : 'text-zinc-600 hover:bg-zinc-100'}`}
+                      >
+                        Sosedje
+                      </button>
+                    )}
+                  </>
+                )}
+
+                {currentUser.role === 'contractor' && (
+                  <button
+                    onClick={() => setActiveTab('contractor_feed')}
+                    className={`px-2.5 py-1.5 rounded-lg font-medium transition ${activeTab === 'contractor_feed' ? 'bg-zinc-900 text-white' : 'text-zinc-600 hover:bg-zinc-100'}`}
+                  >
+                    Povpraševanja
+                  </button>
+                )}
+
+                <button
+                  onClick={() => setActiveTab('profile')}
+                  className={`p-1.5 rounded-lg transition ${activeTab === 'profile' ? 'bg-zinc-200 text-zinc-900' : 'text-zinc-600 hover:bg-zinc-100'}`}
+                  title="Moj profil"
+                >
+                  <User className="w-4 h-4" />
+                </button>
+                <button
+                  onClick={handleLogout}
+                  className="p-1.5 rounded-lg text-zinc-400 hover:text-red-600 hover:bg-red-50 transition"
+                  title="Odjava"
+                >
+                  <LogOut className="w-4 h-4" />
+                </button>
+              </>
+            )}
+          </nav>
+        </div>
+      </header>
+
+      {/* GLAVNA VSEBINA */}
+      <main className="max-w-3xl mx-auto px-4 py-6">
+        {/* 1. ZAVIHEK: ODDAJA NOVE TEŽAVE (Gost ali Naročnik) */}
+        {activeTab === 'new' && currentUser?.role !== 'contractor' && (
+          <div className="space-y-6">
+            <div>
+              <h1 className="text-2xl font-bold tracking-tight">Kaj je treba popraviti ali urediti?</h1>
+              <p className="text-sm text-zinc-500 mt-1">
+                Opišite težavo ali priložite fotografijo. AI bo pripravil DIY navodila ali povezal s sosedi in mojstri.
+              </p>
+            </div>
+
+            <div className="bg-white rounded-2xl border border-zinc-200 p-4 sm:p-5 shadow-sm space-y-4">
+              <textarea
+                rows={3}
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                placeholder="Npr.: Pod kuhinjskim koritom kaplja sifon, ali pa: Potrebujem pomoč pri prenosu pralnega stroja..."
+                className="w-full resize-none border-0 focus:ring-0 text-base placeholder:text-zinc-400 p-0"
+              />
+
+              {imagePreview && (
+                <div className="relative inline-block">
+                  <img src={imagePreview} alt="Predogled" className="h-32 w-auto rounded-xl object-cover border border-zinc-200" />
+                  <button
+                    onClick={() => { setImageFile(null); setImagePreview(null); }}
+                    className="absolute -top-2 -right-2 bg-zinc-900 text-white rounded-full p-1 shadow"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              )}
+
+              <div className="pt-3 border-t border-zinc-100 flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-2">
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept="image/*"
+                    capture="environment"
+                    onChange={handleImageSelect}
+                    className="hidden"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-zinc-200 text-sm font-medium text-zinc-700 hover:bg-zinc-50 transition"
+                  >
+                    <Camera className="w-4 h-4 text-zinc-500" />
+                    <span>Slika / Kamera</span>
+                  </button>
+
+                  <div className="inline-flex items-center gap-1 px-2.5 py-2 rounded-xl border border-zinc-200 text-sm text-zinc-700">
+                    <MapPin className="w-4 h-4 text-zinc-400" />
+                    <select
+                      value={city}
+                      onChange={(e) => setCity(e.target.value)}
+                      className="bg-transparent border-0 focus:ring-0 text-sm font-medium pr-1"
+                    >
+                      {SLOVENIAN_CITIES.map((c) => (
+                        <option key={c} value={c}>{c}</option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                <button
+                  onClick={handleAnalyzeWithAI}
+                  disabled={analyzing || (!description.trim() && !imagePreview)}
+                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-zinc-900 text-white text-sm font-medium hover:bg-zinc-800 disabled:opacity-40 transition"
+                >
+                  {analyzing ? (
+                    <><Loader2 className="w-4 h-4 animate-spin" /> AI analizira...</>
+                  ) : (
+                    <><Sparkles className="w-4 h-4 text-emerald-400" /> Analiziraj z AI</>
+                  )}
+                </button>
+              </div>
+            </div>
+
+            {/* AI REZULTAT IN IZBIRA POTI */}
+            {aiResult && (
+              <div className="space-y-4 animate-fadeIn">
+                <div className="bg-white rounded-2xl border border-zinc-200 p-5 space-y-4">
+                  <div className="flex items-start justify-between gap-4">
+                    <div>
+                      <span className="text-xs font-semibold uppercase tracking-wider text-emerald-600">
+                        {aiResult.category}
+                      </span>
+                      <h2 className="text-xl font-bold mt-0.5">{aiResult.title}</h2>
+                    </div>
+                    <span className={`px-2.5 py-1 rounded-full text-xs font-medium ${
+                      aiResult.riskLevel === 'high' ? 'bg-amber-100 text-amber-800' : 'bg-emerald-50 text-emerald-700'
+                    }`}>
+                      {aiResult.riskLevel === 'high' ? 'Zahtevno / Strokovno' : 'Varno opravilo'}
+                    </span>
+                  </div>
+
+                  {aiResult.riskLevel === 'high' && (
+                    <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 flex gap-3 text-sm text-amber-900">
+                      <ShieldAlert className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
+                      <div>
+                        <p className="font-semibold">Varnostno opozorilo</p>
+                        <p className="mt-0.5 text-amber-800">{aiResult.riskReason}</p>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* 3 KARTICE IZBIR */}
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2">
+                    {/* DIY */}
+                    <button
+                      onClick={() => setSelectedPath('diy')}
+                      className={`p-4 rounded-xl border text-left transition ${
+                        selectedPath === 'diy' ? 'border-zinc-900 bg-zinc-50 ring-1 ring-zinc-900' : 'border-zinc-200 hover:border-zinc-300'
+                      }`}
+                    >
+                      <Wrench className="w-5 h-5 text-zinc-700 mb-2" />
+                      <div className="font-semibold text-sm">
+                        {aiResult.riskLevel === 'high' ? 'Priprava na mojstra' : 'Popravi sam (DIY)'}
+                      </div>
+                      <div className="text-xs text-zinc-500 mt-1">
+                        {aiResult.diy.estimatedCost} • {aiResult.diy.estimatedTime}
+                      </div>
+                    </button>
+
+                    {/* SOSEDSKA POMOČ */}
+                    <button
+                      disabled={aiResult.riskLevel === 'high'}
+                      onClick={() => setSelectedPath('neighbor')}
+                      className={`p-4 rounded-xl border text-left transition ${
+                        aiResult.riskLevel === 'high'
+                          ? 'opacity-40 cursor-not-allowed bg-zinc-50 border-zinc-200'
+                          : selectedPath === 'neighbor'
+                          ? 'border-emerald-600 bg-emerald-50/50 ring-1 ring-emerald-600'
+                          : 'border-zinc-200 hover:border-zinc-300'
+                      }`}
+                    >
+                      <HeartHandshake className="w-5 h-5 text-emerald-600 mb-2" />
+                      <div className="font-semibold text-sm">Sosedska pomoč</div>
+                      <div className="text-xs text-zinc-500 mt-1">
+                        {aiResult.riskLevel === 'high' ? 'Zaklenjeno zaradi varnosti' : 'Brezplačna pomoč v bližini'}
+                      </div>
+                    </button>
+
+                    {/* MOJSTER */}
+                    <button
+                      onClick={() => setSelectedPath('contractor')}
+                      className={`p-4 rounded-xl border text-left transition ${
+                        selectedPath === 'contractor' ? 'border-zinc-900 bg-zinc-50 ring-1 ring-zinc-900' : 'border-zinc-200 hover:border-zinc-300'
+                      }`}
+                    >
+                      <HardHat className="w-5 h-5 text-amber-600 mb-2" />
+                      <div className="font-semibold text-sm">Najemi mojstra</div>
+                      <div className="text-xs text-zinc-500 mt-1">Pridobi ponudbe podjetij</div>
+                    </button>
+                  </div>
+
+                  {/* PODROBNOSTI IZBRANE POTI */}
+                  {selectedPath === 'diy' && (
+                    <div className="pt-4 border-t border-zinc-100 space-y-4 text-sm">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div className="bg-zinc-50 p-3.5 rounded-xl">
+                          <div className="font-semibold mb-1.5">Potrebno orodje:</div>
+                          <ul className="list-disc list-inside text-zinc-600 space-y-1">
+                            {aiResult.diy.tools.map((t, i) => <li key={i}>{t}</li>)}
+                          </ul>
+                        </div>
+                        <div className="bg-zinc-50 p-3.5 rounded-xl">
+                          <div className="font-semibold mb-1.5">Material:</div>
+                          <ul className="list-disc list-inside text-zinc-600 space-y-1">
+                            {aiResult.diy.materials.map((m, i) => <li key={i}>{m}</li>)}
+                          </ul>
+                        </div>
+                      </div>
+                      <div>
+                        <div className="font-semibold mb-2">Koraki:</div>
+                        <ol className="list-decimal list-inside space-y-2 text-zinc-700">
+                          {aiResult.diy.steps.map((s, i) => <li key={i}>{s}</li>)}
+                        </ol>
+                      </div>
+                    </div>
+                  )}
+
+                  {selectedPath === 'neighbor' && (
+                    <div className="pt-4 border-t border-zinc-100 space-y-3">
+                      <p className="text-sm text-zinc-600">
+                        <strong>AI opis za sosede v kraju {city}:</strong> {aiResult.neighborSummary}
+                      </p>
+                      <button
+                        onClick={() => handlePublishRequest('neighbor')}
+                        disabled={publishing}
+                        className="w-full py-2.5 rounded-xl bg-emerald-600 text-white font-medium text-sm hover:bg-emerald-700 transition"
+                      >
+                        {publishing ? 'Objavljam...' : currentUser ? 'Objavi prošnjo za sosedsko pomoč' : 'Prijavi se in objavi prošnjo'}
+                      </button>
+                    </div>
+                  )}
+
+                  {selectedPath === 'contractor' && (
+                    <div className="pt-4 border-t border-zinc-100 space-y-3">
+                      <p className="text-sm text-zinc-600">
+                        <strong>Tehnični povzetek za mojstre:</strong> {aiResult.contractorSummary}
+                      </p>
+                      <button
+                        onClick={() => handlePublishRequest('contractor')}
+                        disabled={publishing}
+                        className="w-full py-2.5 rounded-xl bg-zinc-900 text-white font-medium text-sm hover:bg-zinc-800 transition"
+                      >
+                        {publishing ? 'Pošiljam...' : currentUser ? 'Pošlji povpraševanje mojstrom' : 'Prijavi se in pošlji povpraševanje'}
+                      </button>
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* 2. ZAVIHEK: MOJA POVPRAŠEVANJA IN PONUDBE (Naročnik) */}
+        {activeTab === 'my_requests' && currentUser && (
+          <div className="space-y-4">
+            <h1 className="text-xl font-bold">Moja povpraševanja</h1>
+            {requests.filter((r) => r.user_id === currentUser.id).length === 0 ? (
+              <div className="bg-white rounded-2xl border border-zinc-200 p-8 text-center text-sm text-zinc-500">
+                Nimate še nobene oddane težave. Kliknite <strong>+ Težava</strong> zgoraj.
+              </div>
+            ) : (
+              requests
+                .filter((r) => r.user_id === currentUser.id)
+                .map((req) => {
+                  const acceptedOffer = req.offers?.find((o) => o.id === req.selected_offer_id);
+                  const alreadyReviewed = allReviews.some(
+                    (rev) => rev.request_id === req.id && rev.reviewer_id === currentUser.id
+                  );
+
+                  return (
+                    <div key={req.id} className="bg-white rounded-2xl border border-zinc-200 p-5 space-y-4">
+                      <div className="flex items-start justify-between gap-3">
+                        <div>
+                          <div className="flex items-center gap-2 text-xs text-zinc-500">
+                            <span className="font-medium text-emerald-600">{req.category}</span>
+                            <span>•</span>
+                            <span>{req.city}</span>
+                            <span>•</span>
+                            <span>{req.service_level === 'neighbor' ? 'Sosedska pomoč' : 'Mojster'}</span>
+                          </div>
+                          <h2 className="text-lg font-bold mt-1">{req.title}</h2>
+                          <p className="text-sm text-zinc-600 mt-1">{req.description}</p>
+                        </div>
+                        {req.image_url && (
+                          <img src={req.image_url} alt={req.title} className="w-20 h-20 rounded-xl object-cover border border-zinc-200 shrink-0" />
+                        )}
+                      </div>
+
+                      {/* SEZNAM PREJETIH PONUDB */}
+                      <div className="pt-3 border-t border-zinc-100 space-y-3">
+                        <div className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
+                          Prejete ponudbe ({req.offers?.length || 0})
+                        </div>
+
+                        {(!req.offers || req.offers.length === 0) ? (
+                          <p className="text-sm text-zinc-500">Čakamo na prve odzive sosedov ali mojstrov...</p>
+                        ) : (
+                          req.offers.map((offer) => (
+                            <div
+                              key={offer.id}
+                              className={`p-3.5 rounded-xl border text-sm space-y-2 ${
+                                offer.status === 'accepted'
+                                  ? 'border-emerald-500 bg-emerald-50/40'
+                                  : 'border-zinc-200 bg-zinc-50/50'
+                              }`}
+                            >
+                              <div className="flex items-center justify-between gap-2">
+                                <UserBadge profile={offer.provider} />
+                                {offer.offer_type === 'contractor' ? (
+                                  <span className="font-bold text-base">{offer.price} €</span>
+                                ) : (
+                                  <span className="text-xs font-medium text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded-full">
+                                    Brezplačna pomoč
+                                  </span>
+                                )}
+                              </div>
+                              <p className="text-zinc-700">{offer.message}</p>
+                              <div className="flex items-center justify-between pt-1">
+                                <span className="text-xs text-zinc-500 flex items-center gap-1">
+                                  <Clock className="w-3.5 h-3.5" /> {offer.availability}
+                                </span>
+
+                                {req.status === 'open' && (
+                                  <button
+                                    onClick={() => handleSelectOffer(req.id, offer.id)}
+                                    className="px-3 py-1.5 rounded-lg bg-zinc-900 text-white text-xs font-medium hover:bg-zinc-800"
+                                  >
+                                    Izberi tega ponudnika
+                                  </button>
+                                )}
+
+                                {offer.status === 'accepted' && (
+                                  <span className="text-xs font-semibold text-emerald-700">✓ Izbran ponudnik</span>
+                                )}
+                              </div>
+
+                              {/* ODKLENJEN KONTAKT IN OCENA */}
+                              {offer.status === 'accepted' && offer.provider && (
+                                <div className="mt-2 pt-2 border-t border-emerald-200/70 flex flex-wrap items-center justify-between gap-2">
+                                  <div className="text-xs text-zinc-700 space-y-0.5">
+                                    <div><strong>Kontakt:</strong> {offer.provider.email} {offer.provider.phone ? `• ${offer.provider.phone}` : ''}</div>
+                                  </div>
+                                  {!alreadyReviewed ? (
+                                    <button
+                                      onClick={() =>
+                                        setReviewModal({
+                                          requestId: req.id,
+                                          targetUser: offer.provider!,
+                                          isContractor: offer.offer_type === 'contractor',
+                                        })
+                                      }
+                                      className="px-3 py-1.5 rounded-lg bg-amber-500 text-white text-xs font-medium hover:bg-amber-600"
+                                    >
+                                      Zaključi in oceni
+                                    </button>
+                                  ) : (
+                                    <span className="text-xs text-zinc-500">Ocena oddana ✓</span>
+                                  )}
+                                </div>
+                              )}
+                            </div>
+                          ))
+                        )}
+                      </div>
+                    </div>
+                  );
+                })
+            )}
+          </div>
+        )}
+
+        {/* 3. ZAVIHEK: SOSEDSKA POMOČ (Za fizične osebe) */}
+        {activeTab === 'neighbor_feed' && currentUser?.role === 'user' && (
+          <div className="space-y-4">
+            <div>
+              <h1 className="text-xl font-bold">Sosedska pomoč v bližini</h1>
+              <p className="text-sm text-zinc-500">Brezplačna medsebojna pomoč med sosedi.</p>
+            </div>
+
+            {requests
+              .filter((r) => r.service_level === 'neighbor' && r.user_id !== currentUser.id)
+              .map((req) => {
+                const myOffer = req.offers?.find((o) => o.provider_id === currentUser.id);
+                const alreadyReviewed = allReviews.some(
+                  (rev) => rev.request_id === req.id && rev.reviewer_id === currentUser.id
+                );
+
+                return (
+                  <div key={req.id} className="bg-white rounded-2xl border border-zinc-200 p-5 space-y-3">
+                    <div className="flex items-start justify-between gap-3">
+                      <div>
+                        <div className="flex items-center gap-2 text-xs text-zinc-500 mb-1">
+                          <UserBadge profile={req.author} />
+                          <span>•</span>
+                          <span>{req.city}</span>
+                        </div>
+                        <h2 className="text-lg font-bold">{req.title}</h2>
+                        <p className="text-sm text-zinc-600 mt-1">{req.description}</p>
+                      </div>
+                      {req.image_url && (
+                        <img src={req.image_url} alt={req.title} className="w-20 h-20 rounded-xl object-cover border border-zinc-200" />
+                      )}
+                    </div>
+
+                    {myOffer ? (
+                      <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-sm space-y-2">
+                        <div className="font-medium text-emerald-800">
+                          {myOffer.status === 'accepted'
+                            ? '🎉 Naročnik vas je izbral za pomoč!'
+                            : '✓ Vaša ponudba za pomoč je oddana.'}
+                        </div>
+                        {myOffer.status === 'accepted' && req.author && (
+                          <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-emerald-200">
+                            <span className="text-xs text-zinc-700">
+                              Kontakt: {req.author.email} {req.author.phone ? `• ${req.author.phone}` : ''}
+                            </span>
+                            {!alreadyReviewed && (
+                              <button
+                                onClick={() =>
+                                  setReviewModal({
+                                    requestId: req.id,
+                                    targetUser: req.author!,
+                                    isContractor: false,
+                                  })
+                                }
+                                className="px-3 py-1 rounded-lg bg-amber-500 text-white text-xs font-medium"
+                              >
+                                Oceni naročnika
+                              </button>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    ) : req.status === 'open' ? (
+                      offeringRequestId === req.id ? (
+                        <div className="pt-3 border-t border-zinc-100 space-y-3">
+                          <input
+                            type="text"
+                            value={offerAvailability}
+                            onChange={(e) => setOfferAvailability(e.target.value)}
+                            placeholder="Kdaj imate čas? (npr. Danes po 17h)"
+                            className="w-full px-3 py-2 rounded-xl border border-zinc-200 text-sm"
+                          />
+                          <textarea
+                            rows={2}
+                            value={offerMessage}
+                            onChange={(e) => setOfferMessage(e.target.value)}
+                            placeholder="Kratko sporočilo sosedu (npr. Imam potrebno orodje, z veseljem priskočim na pomoč)..."
+                            className="w-full px-3 py-2 rounded-xl border border-zinc-200 text-sm"
+                          />
+                          <div className="flex gap-2">
+                            <button
+                              onClick={() => handleSubmitOffer(req)}
+                              disabled={submittingOffer || !offerMessage.trim()}
+                              className="px-4 py-2 rounded-xl bg-emerald-600 text-white text-sm font-medium"
+                            >
+                              {submittingOffer ? 'Pošiljam...' : 'Potrdi brezplačno pomoč'}
+                            </button>
+                            <button
+                              onClick={() => setOfferingRequestId(null)}
+                              className="px-3 py-2 rounded-xl border border-zinc-200 text-sm"
+                            >
+                              Prekliči
+                            </button>
+                          </div>
+                        </div>
+                      ) : (
+                        <button
+                          onClick={() => { setOfferingRequestId(req.id); setOfferMessage(''); }}
+                          className="px-4 py-2 rounded-xl bg-emerald-600 text-white text-sm font-medium hover:bg-emerald-700"
+                        >
+                          Ponudi brezplačno pomoč
+                        </button>
+                      )
+                    ) : (
+                      <span className="text-xs text-zinc-400">Oglas je že zaključen.</span>
+                    )}
+                  </div>
+                );
+              })}
+          </div>
+        )}
+
+        {/* 4. ZAVIHEK: POVPRAŠEVANJA ZA MOJSTRE (Podjetja / s.p.) */}
+        {activeTab === 'contractor_feed' && currentUser?.role === 'contractor' && (
+          <div className="space-y-4">
+            <div>
+              <h1 className="text-xl font-bold">Odprta povpraševanja strank</h1>
+              <p className="text-sm text-zinc-500">Preglejte AI tehnične povzetke in oddajte okvirno ponudbo.</p>
+            </div>
+
+            {requests
+              .filter((r) => r.service_level === 'contractor')
+              .map((req) => {
+                const myOffer = req.offers?.find((o) => o.provider_id === currentUser.id);
+                const alreadyReviewed = allReviews.some(
+                  (rev) => rev.request_id === req.id && rev.reviewer_id === currentUser.id
+                );
+
+                return (
+                  <div key={req.id} className="bg-white rounded-2xl border border-zinc-200 p-5 space-y-3">
+                    <div className="flex items-start justify-between gap-3">
+                      <div>
+                        <div className="flex items-center gap-2 text-xs text-zinc-500 mb-1">
+                          <span className="font-semibold text-amber-700">{req.category}</span>
+                          <span>•</span>
+                          <span>{req.city}</span>
+                          <span>•</span>
+                          <UserBadge profile={req.author} />
+                        </div>
+                        <h2 className="text-lg font-bold">{req.title}</h2>
+                        <p className="text-sm text-zinc-600 mt-1">{req.description}</p>
+                        {req.ai_analysis?.contractorSummary && (
+                          <div className="mt-2 p-2.5 rounded-lg bg-zinc-50 text-xs text-zinc-600 border border-zinc-100">
+                            <strong>AI povzetek:</strong> {req.ai_analysis.contractorSummary}
+                          </div>
+                        )}
+                      </div>
+                      {req.image_url && (
+                        <img src={req.image_url} alt={req.title} className="w-24 h-24 rounded-xl object-cover border border-zinc-200 shrink-0" />
+                      )}
+                    </div>
+
+                    {myOffer ? (
+                      <div className="p-3 rounded-xl bg-zinc-50 border border-zinc-200 text-sm space-y-2">
+                        <div className="font-medium">
+                          {myOffer.status === 'accepted'
+                            ? `🎉 Stranka vas je izbrala! (${myOffer.price} €)`
+                            : `✓ Oddana ponudba: ${myOffer.price} € (${myOffer.availability})`}
+                        </div>
+                        {myOffer.status === 'accepted' && req.author && (
+                          <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-zinc-200">
+                            <span className="text-xs text-zinc-700">
+                              Kontakt stranke: {req.author.email} {req.author.phone ? `• ${req.author.phone}` : ''}
+                            </span>
+                            {!alreadyReviewed && (
+                              <button
+                                onClick={() =>
+                                  setReviewModal({
+                                    requestId: req.id,
+                                    targetUser: req.author!,
+                                    isContractor: false,
+                                  })
+                                }
+                                className="px-3 py-1 rounded-lg bg-amber-500 text-white text-xs font-medium"
+                              >
+                                Oceni stranko
+                              </button>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    ) : req.status === 'open' ? (
+                      offeringRequestId === req.id ? (
+                        <div className="pt-3 border-t border-zinc-100 space-y-3">
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <input
+                              type="number"
+                              value={offerPrice}
+                              onChange={(e) => setOfferPrice(e.target.value)}
+                              placeholder="Okvirna cena v € (npr. 80)"
+                              className="px-3 py-2 rounded-xl border border-zinc-200 text-sm"
+                            />
+                            <input
+                              type="text"
+                              value={offerAvailability}
+                              onChange={(e) => setOfferAvailability(e.target.value)}
+                              placeholder="Možen termin (npr. V četrtek ob 10h)"
+                              className="px-3 py-2 rounded-xl border border-zinc-200 text-sm"
+                            />
+                          </div>
+                          <textarea
+                            rows={2}
+                            value={offerMessage}
+                            onChange={(e) => setOfferMessage(e.target.value)}
+                            placeholder="Opis ponudbe, kaj je vključeno v ceno..."
+                            className="w-full px-3 py-2 rounded-xl border border-zinc-200 text-sm"
+                          />
+                          <div className="flex gap-2">
+                            <button
+                              onClick={() => handleSubmitOffer(req)}
+                              disabled={submittingOffer || !offerPrice || !offerMessage.trim()}
+                              className="px-4 py-2 rounded-xl bg-zinc-900 text-white text-sm font-medium"
+                            >
+                              {submittingOffer ? 'Pošiljam...' : 'Pošlji ponudbo stranki'}
+                            </button>
+                            <button
+                              onClick={() => setOfferingRequestId(null)}
+                              className="px-3 py-2 rounded-xl border border-zinc-200 text-sm"
+                            >
+                              Prekliči
+                            </button>
+                          </div>
+                        </div>
+                      ) : (
+                        <button
+                          onClick={() => { setOfferingRequestId(req.id); setOfferPrice(''); setOfferMessage(''); }}
+                          className="px-4 py-2 rounded-xl bg-zinc-900 text-white text-sm font-medium hover:bg-zinc-800"
+                        >
+                          Oddaj ponudbo
+                        </button>
+                      )
+                    ) : (
+                      <span className="text-xs text-zinc-400">Povpraševanje je že oddano drugemu izvajalcu.</span>
+                    )}
+                  </div>
+                );
+              })}
+          </div>
+        )}
+
+        {/* 5. ZAVIHEK: UREJANJE LASTNEGA PROFILA */}
+        {activeTab === 'profile' && currentUser && (
+          <div className="space-y-6">
+            <div className="flex items-center justify-between">
+              <h1 className="text-xl font-bold">Moj profil</h1>
+              <button
+                onClick={() => setViewedProfileId(currentUser.id)}
+                className="text-sm text-emerald-600 font-medium hover:underline"
+              >
+                Poglej javni profil →
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveProfile} className="bg-white rounded-2xl border border-zinc-200 p-5 space-y-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-medium text-zinc-500 mb-1">Ime in priimek</label>
+                  <input
+                    type="text"
+                    required
+                    value={editName}
+                    onChange={(e) => setEditName(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl border border-zinc-200 text-sm"
+                  />
+                </div>
+
+                {currentUser.role === 'contractor' && (
+                  <div>
+                    <label className="block text-xs font-medium text-zinc-500 mb-1">Naziv podjetja / s.p.</label>
+                    <input
+                      type="text"
+                      required
+                      value={editCompany}
+                      onChange={(e) => setEditCompany(e.target.value)}
+                      className="w-full px-3 py-2 rounded-xl border border-zinc-200 text-sm"
+                    />
+                  </div>
+                )}
+
+                <div>
+                  <label className="block text-xs font-medium text-zinc-500 mb-1">Kraj / Občina</label>
+                  <select
+                    value={editCity}
+                    onChange={(e) => setEditCity(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl border border-zinc-200 text-sm bg-white"
+                  >
+                    {SLOVENIAN_CITIES.map((c) => (
+                      <option key={c} value={c}>{c}</option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-zinc-500 mb-1">Telefonska številka (vidna šele ob dogovoru)</label>
+                  <input
+                    type="text"
+                    value={editPhone}
+                    onChange={(e) => setEditPhone(e.target.value)}
+                    placeholder="041 123 456"
+                    className="w-full px-3 py-2 rounded-xl border border-zinc-200 text-sm"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-zinc-500 mb-1">Kratka predstavitev (Bio)</label>
+                <textarea
+                  rows={3}
+                  value={editBio}
+                  onChange={(e) => setEditBio(e.target.value)}
+                  placeholder="Opišite svoje izkušnje, orodje, ki ga imate doma, ali storitve..."
+                  className="w-full px-3 py-2 rounded-xl border border-zinc-200 text-sm"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-zinc-500 mb-1">Veščine / Orodje (ločeno z vejico)</label>
+                <input
+                  type="text"
+                  value={editSkills}
+                  onChange={(e) => setEditSkills(e.target.value)}
+                  placeholder="npr. Sestavljanje pohištva, Košnja, Akumulatorski vrtalnik"
+                  className="w-full px-3 py-2 rounded-xl border border-zinc-200 text-sm"
+                />
+              </div>
+
+              {currentUser.role === 'user' && (
+                <label className="flex items-center gap-2.5 pt-2 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={editNeighborAvailable}
+                    onChange={(e) => setEditNeighborAvailable(e.target.checked)}
+                    className="rounded border-zinc-300 text-emerald-600 focus:ring-emerald-500"
+                  />
+                  <span className="text-sm text-zinc-700">Želim pomagati sosedom v bližini (brezplačna sosedska pomoč)</span>
+                </label>
+              )}
+
+              <button
+                type="submit"
+                disabled={savingProfile}
+                className="px-5 py-2.5 rounded-xl bg-zinc-900 text-white text-sm font-medium hover:bg-zinc-800"
+              >
+                {savingProfile ? 'Shranjujem...' : 'Shrani spremembe'}
+              </button>
+            </form>
+          </div>
+        )}
+      </main>
+
+      {/* MODAL: PRIJAVA IN REGISTRACIJA */}
+      {showAuthModal && (
+        <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-md w-full p-6 space-y-4 shadow-xl">
+            <div className="flex items-center justify-between">
+              <h2 className="text-lg font-bold">
+                {authMode === 'login' ? 'Prijava v Popravi.si' : 'Ustvari nov račun'}
+              </h2>
+              <button onClick={() => setShowAuthModal(false)} className="text-zinc-400 hover:text-zinc-600">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-2 gap-1 p-1 bg-zinc-100 rounded-xl text-sm">
+              <button
+                type="button"
+                onClick={() => { setAuthMode('login'); setAuthError(''); }}
+                className={`py-1.5 rounded-lg font-medium transition ${authMode === 'login' ? 'bg-white shadow-xs' : 'text-zinc-500'}`}
+              >
+                Prijava
+              </button>
+              <button
+                type="button"
+                onClick={() => { setAuthMode('register'); setAuthError(''); }}
+                className={`py-1.5 rounded-lg font-medium transition ${authMode === 'register' ? 'bg-white shadow-xs' : 'text-zinc-500'}`}
+              >
+                Registracija
+              </button>
+            </div>
+
+            {authError && (
+              <div className="p-3 rounded-xl bg-red-50 text-red-700 text-xs">{authError}</div>
+            )}
+
+            <form onSubmit={handleAuthSubmit} className="space-y-3">
+              {authMode === 'register' && (
+                <>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setRegRole('user')}
+                      className={`p-3 rounded-xl border text-left text-xs ${
+                        regRole === 'user' ? 'border-zinc-900 bg-zinc-50 font-semibold' : 'border-zinc-200'
+                      }`}
+                    >
+                      <User className="w-4 h-4 mb-1" />
+                      Fizična oseba<br />
+                      <span className="font-normal text-zinc-500">Naročnik & Sosed</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setRegRole('contractor')}
+                      className={`p-3 rounded-xl border text-left text-xs ${
+                        regRole === 'contractor' ? 'border-zinc-900 bg-zinc-50 font-semibold' : 'border-zinc-200'
+                      }`}
+                    >
+                      <HardHat className="w-4 h-4 mb-1 text-amber-600" />
+                      Podjetje / s.p.<br />
+                      <span className="font-normal text-zinc-500">Izvajalec storitev</span>
+                    </button>
+                  </div>
+
+                  <input
+                    type="text"
+                    required
+                    value={regName}
+                    onChange={(e) => setRegName(e.target.value)}
+                    placeholder="Ime in priimek"
+                    className="w-full px-3 py-2 rounded-xl border border-zinc-200 text-sm"
+                  />
+
+                  {regRole === 'contractor' && (
+                    <div className="grid grid-cols-2 gap-2">
+                      <input
+                        type="text"
+                        required
+                        value={regCompany}
+                        onChange={(e) => setRegCompany(e.target.value)}
+                        placeholder="Naziv podjetja / s.p."
+                        className="px-3 py-2 rounded-xl border border-zinc-200 text-sm"
+                      />
+                      <input
+                        type="text"
+                        required
+                        value={regTaxId}
+                        onChange={(e) => setRegTaxId(e.target.value)}
+                        placeholder="Davčna št. (npr. 12345678)"
+                        className="px-3 py-2 rounded-xl border border-zinc-200 text-sm"
+                      />
+                    </div>
+                  )}
+
+                  <div className="grid grid-cols-2 gap-2">
+                    <select
+                      value={regCity}
+                      onChange={(e) => setRegCity(e.target.value)}
+                      className="px-3 py-2 rounded-xl border border-zinc-200 text-sm bg-white"
+                    >
+                      {SLOVENIAN_CITIES.map((c) => (
+                        <option key={c} value={c}>{c}</option>
+                      ))}
+                    </select>
+                    <input
+                      type="text"
+                      value={regPhone}
+                      onChange={(e) => setRegPhone(e.target.value)}
+                      placeholder="Telefon (opcijsko)"
+                      className="px-3 py-2 rounded-xl border border-zinc-200 text-sm"
+                    />
+                  </div>
+                </>
+              )}
+
+              <input
+                type="email"
+                required
+                value={authEmail}
+                onChange={(e) => setAuthEmail(e.target.value)}
+                placeholder="E-poštni naslov"
+                className="w-full px-3 py-2 rounded-xl border border-zinc-200 text-sm"
+              />
+              <input
+                type="password"
+                required
+                minLength={6}
+                value={authPassword}
+                onChange={(e) => setAuthPassword(e.target.value)}
+                placeholder="Geslo (najmanj 6 znakov)"
+                className="w-full px-3 py-2 rounded-xl border border-zinc-200 text-sm"
+              />
+
+              {authMode === 'register' && (
+                <label className="flex items-start gap-2 text-xs text-zinc-600 pt-1">
+                  <input
+                    type="checkbox"
+                    checked={regAgreed}
+                    onChange={(e) => setRegAgreed(e.target.checked)}
+                    className="mt-0.5 rounded border-zinc-300"
+                  />
+                  <span>
+                    {regRole === 'user'
+                      ? 'Strinjam se s pogoji uporabe in potrjujem, da bom sosedsko pomoč opravljal izključno brezplačno kot medsebojno uslugo.'
+                      : 'Potrjujem, da imam registrirano dejavnost (s.p. / d.o.o.) za opravljanje navedenih storitev.'}
+                  </span>
+                </label>
+              )}
+
+              <button
+                type="submit"
+                disabled={authSubmitting}
+                className="w-full py-2.5 rounded-xl bg-zinc-900 text-white text-sm font-medium hover:bg-zinc-800"
+              >
+                {authSubmitting ? 'Prosim počakajte...' : authMode === 'login' ? 'Prijavi se' : 'Dokončaj registracijo'}
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL: JAVNI PROFIL UPORABNIKA */}
+      {viewedProfileId && allProfiles[viewedProfileId] && (() => {
+        const prof = allProfiles[viewedProfileId];
+        const stats = getUserRatingStats(prof.id);
+        return (
+          <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4">
+            <div className="bg-white rounded-2xl max-w-lg w-full p-6 space-y-4 shadow-xl max-h-[85vh] overflow-y-auto">
+              <div className="flex items-start justify-between">
+                <div>
+                  <span className="text-xs font-semibold uppercase tracking-wider text-emerald-600">
+                    {prof.role === 'contractor' ? 'Verificirano podjetje / s.p.' : 'Član skupnosti'}
+                  </span>
+                  <h2 className="text-xl font-bold mt-0.5">
+                    {prof.role === 'contractor' && prof.company_name ? prof.company_name : prof.full_name}
+                  </h2>
+                  <p className="text-xs text-zinc-500 mt-0.5">
+                    {prof.city} {prof.role === 'contractor' ? `• Kontaktna oseba: ${prof.full_name}` : ''}
+                  </p>
+                </div>
+                <button onClick={() => setViewedProfileId(null)} className="text-zinc-400 hover:text-zinc-600">
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              <div className="flex items-center gap-4 p-3.5 rounded-xl bg-zinc-50 border border-zinc-100">
+                <div className="flex items-center gap-1.5">
+                  <Star className="w-5 h-5 fill-amber-400 text-amber-400" />
+                  <span className="text-lg font-bold">{stats.avg || 'Brez ocen'}</span>
+                  <span className="text-xs text-zinc-500">({stats.count} mnenj)</span>
+                </div>
+              </div>
+
+              {prof.bio && <p className="text-sm text-zinc-700">{prof.bio}</p>}
+
+              {prof.skills && prof.skills.length > 0 && (
+                <div className="flex flex-wrap gap-1.5">
+                  {prof.skills.map((s, idx) => (
+                    <span key={idx} className="px-2.5 py-1 rounded-lg bg-zinc-100 text-xs font-medium text-zinc-700">
+                      {s}
+                    </span>
+                  ))}
+                </div>
+              )}
+
+              <div className="pt-3 border-t border-zinc-100 space-y-3">
+                <h3 className="text-sm font-bold">Prejeta mnenja ({stats.count})</h3>
+                {stats.reviews.length === 0 ? (
+                  <p className="text-xs text-zinc-500">Uporabnik še nima prejetih ocen.</p>
+                ) : (
+                  stats.reviews.map((rev) => (
+                    <div key={rev.id} className="p-3 rounded-xl border border-zinc-100 bg-zinc-50/50 text-xs space-y-1">
+                      <div className="flex items-center justify-between">
+                        <span className="font-semibold">{rev.reviewer?.full_name || 'Uporabnik'}</span>
+                        <span className="text-amber-600 font-bold">{'★'.repeat(rev.rating)}</span>
+                      </div>
+                      {rev.tags && rev.tags.length > 0 && (
+                        <div className="flex flex-wrap gap-1">
+                          {rev.tags.map((t, i) => (
+                            <span key={i} className="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 text-[11px]">{t}</span>
+                          ))}
+                        </div>
+                      )}
+                      {rev.comment && <p className="text-zinc-600 pt-1">{rev.comment}</p>}
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* MODAL: ODDAJA OCENE */}
+      {reviewModal && (
+        <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4">
+          <form onSubmit={handleSubmitReview} className="bg-white rounded-2xl max-w-md w-full p-6 space-y-4 shadow-xl">
+            <div className="flex items-center justify-between">
+              <h2 className="text-lg font-bold">Oceni sodelovanje</h2>
+              <button type="button" onClick={() => setReviewModal(null)} className="text-zinc-400">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <p className="text-sm text-zinc-600">
+              Kako ste bili zadovoljni z uporabnikom <strong>{reviewModal.targetUser.company_name || reviewModal.targetUser.full_name}</strong>?
+            </p>
+
+            <div className="flex gap-2 justify-center py-2">
+              {[1, 2, 3, 4, 5].map((star) => (
+                <button
+                  key={star}
+                  type="button"
+                  onClick={() => setReviewRating(star)}
+                  className="p-1"
+                >
+                  <Star className={`w-8 h-8 ${star <= reviewRating ? 'fill-amber-400 text-amber-400' : 'text-zinc-300'}`} />
+                </button>
+              ))}
+            </div>
+
+            <div className="flex flex-wrap gap-1.5">
+              {(reviewModal.isContractor
+                ? ['Držal se je cene', 'Kakovostno delo', 'Točen prihod', 'Čisto za sabo']
+                : ['Prijazen', 'Točen', 'Zanesljiv', 'Dobra komunikacija']
+              ).map((tag) => {
+                const active = reviewTags.includes(tag);
+                return (
+                  <button
+                    key={tag}
+                    type="button"
+                    onClick={() =>
+                      setReviewTags(active ? reviewTags.filter((t) => t !== tag) : [...reviewTags, tag])
+                    }
+                    className={`px-2.5 py-1 rounded-lg text-xs border transition ${
+                      active ? 'bg-emerald-600 text-white border-emerald-600' : 'border-zinc-200 text-zinc-600'
+                    }`}
+                  >
+                    {tag}
+                  </button>
+                );
+              })}
+            </div>
+
+            <textarea
+              rows={3}
+              required
+              value={reviewComment}
+              onChange={(e) => setReviewComment(e.target.value)}
+              placeholder="Kratek komentar za ostale uporabnike..."
+              className="w-full px-3 py-2 rounded-xl border border-zinc-200 text-sm"
+            />
+
+            <button
+              type="submit"
+              disabled={submittingReview}
+              className="w-full py-2.5 rounded-xl bg-zinc-900 text-white text-sm font-medium"
+            >
+              {submittingReview ? 'Oddajam...' : 'Oddaj oceno'}
+            </button>
+          </form>
+        </div>
+      )}
+    </div>
+  );
+}

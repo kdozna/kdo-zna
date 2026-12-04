@@ -5,10 +5,11 @@ import { supabase } from '@/lib/supabase';
 import {
   Camera, Sparkles, Wrench, HeartHandshake, HardHat,
   MapPin, ShieldAlert, CheckCircle2, Star, User, LogOut,
-  Clock, X, Loader2, Bell, Users, CheckCheck
+  Clock, X, Loader2, Bell, Users, CheckCheck, FileText,
+  Settings, ChevronDown, Filter, CheckCircle
 } from 'lucide-react';
 
-// Slovenski kraji za izbiro
+// Slovenski kraji za izbiro in filtriranje
 const SLOVENIAN_CITIES = [
   'Ljubljana', 'Maribor', 'Celje', 'Kranj', 'Koper', 'Novo mesto',
   'Velenje', 'Nova Gorica', 'Ptuj', 'Murska Sobota', 'Slovenska Bistrica',
@@ -108,13 +109,16 @@ export default function PopraviSiApp() {
   const [allReviews, setAllReviews] = useState<Review[]>([]);
   const [loadingAuth, setLoadingAuth] = useState(true);
 
-  // Obvestila (Notifications)
+  // Spustna menija (Obvestila & Uporabniški račun)
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [showNotifications, setShowNotifications] = useState(false);
+  const [showUserMenu, setShowUserMenu] = useState(false);
   const notifDropdownRef = useRef<HTMLDivElement>(null);
+  const userMenuRef = useRef<HTMLDivElement>(null);
 
-  // Navigacija
+  // Navigacija in filtri
   const [activeTab, setActiveTab] = useState<'new' | 'my_requests' | 'neighbor_feed' | 'contractor_feed' | 'profile'>('new');
+  const [cityFilter, setCityFilter] = useState<string>('ALL');
   const [showAuthModal, setShowAuthModal] = useState(false);
   const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
   const [viewedProfileId, setViewedProfileId] = useState<string | null>(null);
@@ -171,11 +175,14 @@ export default function PopraviSiApp() {
   const [editNeighborAvailable, setEditNeighborAvailable] = useState(true);
   const [savingProfile, setSavingProfile] = useState(false);
 
-  // Zapiranje spustnega menija obvestil ob kliku izven njega
+  // Zapiranje spustnih menijev ob kliku izven njih
   useEffect(() => {
     function handleClickOutside(e: MouseEvent) {
       if (notifDropdownRef.current && !notifDropdownRef.current.contains(e.target as Node)) {
         setShowNotifications(false);
+      }
+      if (userMenuRef.current && !userMenuRef.current.contains(e.target as Node)) {
+        setShowUserMenu(false);
       }
     }
     document.addEventListener('mousedown', handleClickOutside);
@@ -240,7 +247,6 @@ export default function PopraviSiApp() {
     }
   }
 
-  // Pomožna funkcija za ustvarjanje novega obvestila v bazi
   async function createNotification(
     targetUserId: string,
     title: string,
@@ -284,7 +290,6 @@ export default function PopraviSiApp() {
 
   async function fetchAllData() {
     setLoadingData(true);
-    // 1. Naloži vse profile
     const { data: profilesData } = await supabase.from('profiles').select('*');
     const profMap: Record<string, Profile> = {};
     (profilesData || []).forEach((p: Profile) => {
@@ -292,7 +297,6 @@ export default function PopraviSiApp() {
     });
     setAllProfiles(profMap);
 
-    // 2. Naloži vse ocene
     const { data: reviewsData } = await supabase
       .from('reviews')
       .select('*')
@@ -303,7 +307,6 @@ export default function PopraviSiApp() {
     }));
     setAllReviews(enrichedReviews);
 
-    // 3. Naloži vse oglase in ponudbe
     const { data: reqData } = await supabase
       .from('requests')
       .select('*')
@@ -332,7 +335,6 @@ export default function PopraviSiApp() {
     setLoadingData(false);
   }
 
-  // Izračun povprečne ocene uporabnika
   function getUserRatingStats(userId: string) {
     const userReviews = allReviews.filter((r) => r.reviewee_id === userId);
     if (userReviews.length === 0) return { avg: null, count: 0, reviews: [] };
@@ -415,6 +417,7 @@ export default function PopraviSiApp() {
   }
 
   async function handleLogout() {
+    setShowUserMenu(false);
     await supabase.auth.signOut();
     setCurrentUser(null);
     setActiveTab('new');
@@ -470,7 +473,7 @@ export default function PopraviSiApp() {
     }
   }
 
-  // Objava oglasa v bazo (Sosedska pomoč, Mojster ali Oboje hkrati)
+  // Objava oglasa v bazo
   async function handlePublishRequest(level: 'neighbor' | 'contractor' | 'both') {
     if (!currentUser) {
       setShowAuthModal(true);
@@ -537,7 +540,6 @@ export default function PopraviSiApp() {
         }
       }
 
-      // Počisti obrazec in osveži podatke
       setDescription('');
       setImageFile(null);
       setImagePreview(null);
@@ -573,7 +575,6 @@ export default function PopraviSiApp() {
 
       if (error) throw error;
 
-      // Obvesti naročnika o novi ponudbi
       const senderName = isContractor && currentUser.company_name ? currentUser.company_name : currentUser.full_name;
       await createNotification(
         req.user_id,
@@ -593,7 +594,7 @@ export default function PopraviSiApp() {
     }
   }
 
-  // Izbira ponudnika s strani naročnika
+  // Izbira ponudnika s strani naročnika (projekt preide v stanje 'assigned' - v izvajanju)
   async function handleSelectOffer(req: RequestItem, offer: Offer) {
     try {
       await supabase
@@ -612,7 +613,6 @@ export default function PopraviSiApp() {
         .eq('request_id', req.id)
         .neq('id', offer.id);
 
-      // Obvesti izbranega ponudnika
       await createNotification(
         offer.provider_id,
         '🎉 Naročnik vas je izbral!',
@@ -626,13 +626,38 @@ export default function PopraviSiApp() {
     }
   }
 
-  // Zaključek dela in oddaja ocene
+  // Naročnik označi projekt kot zaključen (odklene medsebojno ocenjevanje za oba)
+  async function handleCompleteProject(req: RequestItem, acceptedOffer?: Offer) {
+    try {
+      const { error } = await supabase
+        .from('requests')
+        .update({ status: 'completed' })
+        .eq('id', req.id);
+
+      if (error) throw error;
+
+      if (acceptedOffer) {
+        await createNotification(
+          acceptedOffer.provider_id,
+          'Projekt zaključen – oddajte oceno',
+          `Naročnik je označil delo "${req.title}" kot zaključeno. Zdaj lahko ocenite sodelovanje.`,
+          acceptedOffer.offer_type === 'contractor' ? 'contractor_feed' : 'neighbor_feed'
+        );
+      }
+
+      await fetchAllData();
+    } catch (err: any) {
+      alert('Napaka pri zaključevanju projekta: ' + err.message);
+    }
+  }
+
+  // Oddaja ocene (dovoljena šele ko je req.status === 'completed')
   async function handleSubmitReview(e: React.FormEvent) {
     e.preventDefault();
     if (!currentUser || !reviewModal) return;
     setSubmittingReview(true);
     try {
-      await supabase.from('reviews').insert([
+      const { error } = await supabase.from('reviews').insert([
         {
           request_id: reviewModal.requestId,
           reviewer_id: currentUser.id,
@@ -643,7 +668,8 @@ export default function PopraviSiApp() {
         },
       ]);
 
-      // Obvesti ocenjenega uporabnika
+      if (error) throw error;
+
       const reviewerName = currentUser.company_name || currentUser.full_name;
       await createNotification(
         reviewModal.targetUser.id,
@@ -651,13 +677,6 @@ export default function PopraviSiApp() {
         `${reviewerName} je ocenil vaše sodelovanje: "${reviewComment}"`,
         'profile'
       );
-
-      if (currentUser.role === 'user') {
-        await supabase
-          .from('requests')
-          .update({ status: 'completed' })
-          .eq('id', reviewModal.requestId);
-      }
 
       setReviewModal(null);
       setReviewRating(5);
@@ -706,7 +725,6 @@ export default function PopraviSiApp() {
     }
   }
 
-  // Pomožna komponenta za prikaz klikljivega imena in ocene
   function UserBadge({ profile }: { profile?: Profile }) {
     if (!profile) return <span className="text-zinc-500">Neznan uporabnik</span>;
     const stats = getUserRatingStats(profile.id);
@@ -730,7 +748,52 @@ export default function PopraviSiApp() {
     );
   }
 
+  // Komponenta za filtriranje po krajih
+  function CityFilterBar() {
+    return (
+      <div className="bg-white rounded-2xl border border-zinc-200 p-3 flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2 text-sm text-zinc-600">
+          <Filter className="w-4 h-4 text-zinc-400" />
+          <span className="font-medium">Kraj:</span>
+          <select
+            value={cityFilter}
+            onChange={(e) => setCityFilter(e.target.value)}
+            className="px-2.5 py-1.5 rounded-xl border border-zinc-200 text-sm font-medium text-zinc-900 bg-zinc-50 focus:ring-0"
+          >
+            <option value="ALL">Vsi kraji po Sloveniji</option>
+            {SLOVENIAN_CITIES.map((c) => (
+              <option key={c} value={c}>{c}</option>
+            ))}
+          </select>
+        </div>
+
+        {currentUser && (
+          <div className="flex items-center gap-1.5">
+            {cityFilter !== currentUser.city ? (
+              <button
+                type="button"
+                onClick={() => setCityFilter(currentUser.city)}
+                className="text-xs font-medium px-2.5 py-1.5 rounded-lg bg-emerald-50 text-emerald-700 hover:bg-emerald-100 transition"
+              >
+                Samo moj kraj ({currentUser.city})
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setCityFilter('ALL')}
+                className="text-xs font-medium px-2.5 py-1.5 rounded-lg bg-zinc-100 text-zinc-600 hover:bg-zinc-200 transition"
+              >
+                Prikaži vse kraje
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+    );
+  }
+
   const unreadCount = notifications.filter((n) => !n.is_read).length;
+  const myRequestsCount = currentUser ? requests.filter((r) => r.user_id === currentUser.id).length : 0;
 
   if (loadingAuth) {
     return (
@@ -742,7 +805,7 @@ export default function PopraviSiApp() {
 
   return (
     <div className="min-h-screen bg-zinc-50 text-zinc-900 font-sans">
-      {/* ZGORNJA NAVIGACIJA */}
+      {/* PREČIŠČENA ZGORNJA NAVIGACIJA */}
       <header className="sticky top-0 z-30 bg-white/90 backdrop-blur border-b border-zinc-200">
         <div className="max-w-3xl mx-auto px-4 h-14 flex items-center justify-between">
           <button
@@ -755,7 +818,7 @@ export default function PopraviSiApp() {
             <span>Popravi<span className="text-emerald-600">.si</span></span>
           </button>
 
-          <nav className="flex items-center gap-1 sm:gap-2 text-sm">
+          <nav className="flex items-center gap-2 text-sm">
             {!currentUser ? (
               <button
                 onClick={() => { setAuthMode('login'); setShowAuthModal(true); }}
@@ -765,55 +828,38 @@ export default function PopraviSiApp() {
               </button>
             ) : (
               <>
+                {/* 1. PRIMARNI GUMB: + Objavi novo delo (za naročnike) */}
                 {currentUser.role === 'user' && (
-                  <>
-                    <button
-                      onClick={() => setActiveTab('new')}
-                      className={`px-2.5 py-1.5 rounded-lg font-medium transition ${activeTab === 'new' ? 'bg-zinc-900 text-white' : 'text-zinc-600 hover:bg-zinc-100'}`}
-                    >
-                      + Težava
-                    </button>
-                    <button
-                      onClick={() => setActiveTab('my_requests')}
-                      className={`px-2.5 py-1.5 rounded-lg font-medium transition ${activeTab === 'my_requests' ? 'bg-zinc-900 text-white' : 'text-zinc-600 hover:bg-zinc-100'}`}
-                    >
-                      Moje ({requests.filter((r) => r.user_id === currentUser.id).length})
-                    </button>
-                    {currentUser.available_for_neighbor_help && (
-                      <button
-                        onClick={() => setActiveTab('neighbor_feed')}
-                        className={`px-2.5 py-1.5 rounded-lg font-medium transition ${activeTab === 'neighbor_feed' ? 'bg-emerald-600 text-white' : 'text-zinc-600 hover:bg-zinc-100'}`}
-                      >
-                        Sosedje
-                      </button>
-                    )}
-                  </>
-                )}
-
-                {currentUser.role === 'contractor' && (
                   <button
-                    onClick={() => setActiveTab('contractor_feed')}
-                    className={`px-2.5 py-1.5 rounded-lg font-medium transition ${activeTab === 'contractor_feed' ? 'bg-zinc-900 text-white' : 'text-zinc-600 hover:bg-zinc-100'}`}
+                    onClick={() => setActiveTab('new')}
+                    className={`px-3 py-1.5 rounded-xl font-medium transition ${
+                      activeTab === 'new'
+                        ? 'bg-zinc-900 text-white'
+                        : 'bg-zinc-100 text-zinc-900 hover:bg-zinc-200'
+                    }`}
                   >
-                    Povpraševanja
+                    + Objavi novo delo
                   </button>
                 )}
 
-                {/* ZVONČEK Z OBVESTILI */}
+                {/* 2. OBVESTILA (ZVONČEK) */}
                 <div className="relative" ref={notifDropdownRef}>
                   <button
                     onClick={() => {
                       setShowNotifications(!showNotifications);
+                      setShowUserMenu(false);
                       if (!showNotifications && currentUser) {
                         fetchNotifications(currentUser.id);
                       }
                     }}
-                    className={`relative p-1.5 rounded-lg transition ${showNotifications ? 'bg-zinc-200 text-zinc-900' : 'text-zinc-600 hover:bg-zinc-100'}`}
+                    className={`relative p-2 rounded-xl transition ${
+                      showNotifications ? 'bg-zinc-200 text-zinc-900' : 'text-zinc-600 hover:bg-zinc-100'
+                    }`}
                     title="Obvestila"
                   >
                     <Bell className="w-4 h-4" />
                     {unreadCount > 0 && (
-                      <span className="absolute -top-0.5 -right-0.5 min-w-[16px] h-4 px-1 rounded-full bg-red-600 text-white text-[10px] font-bold flex items-center justify-center leading-none">
+                      <span className="absolute top-0.5 right-0.5 min-w-[16px] h-4 px-1 rounded-full bg-red-600 text-white text-[10px] font-bold flex items-center justify-center leading-none">
                         {unreadCount > 9 ? '9+' : unreadCount}
                       </span>
                     )}
@@ -877,20 +923,91 @@ export default function PopraviSiApp() {
                   )}
                 </div>
 
-                <button
-                  onClick={() => setActiveTab('profile')}
-                  className={`p-1.5 rounded-lg transition ${activeTab === 'profile' ? 'bg-zinc-200 text-zinc-900' : 'text-zinc-600 hover:bg-zinc-100'}`}
-                  title="Moj profil"
-                >
-                  <User className="w-4 h-4" />
-                </button>
-                <button
-                  onClick={handleLogout}
-                  className="p-1.5 rounded-lg text-zinc-400 hover:text-red-600 hover:bg-red-50 transition"
-                  title="Odjava"
-                >
-                  <LogOut className="w-4 h-4" />
-                </button>
+                {/* 3. IKONA UPORABNIKA Z DROPDOWN MENIJEM */}
+                <div className="relative" ref={userMenuRef}>
+                  <button
+                    onClick={() => {
+                      setShowUserMenu(!showUserMenu);
+                      setShowNotifications(false);
+                    }}
+                    className={`inline-flex items-center gap-1 p-2 rounded-xl transition ${
+                      showUserMenu ? 'bg-zinc-200 text-zinc-900' : 'text-zinc-700 hover:bg-zinc-100'
+                    }`}
+                    title="Uporabniški meni"
+                  >
+                    <User className="w-4 h-4" />
+                    <ChevronDown className="w-3.5 h-3.5 text-zinc-400" />
+                  </button>
+
+                  {showUserMenu && (
+                    <div className="absolute right-0 mt-2 w-60 bg-white rounded-2xl border border-zinc-200 shadow-xl z-50 overflow-hidden py-1.5">
+                      <div className="px-4 py-2.5 border-b border-zinc-100">
+                        <div className="text-xs font-bold text-zinc-900 truncate">
+                          {currentUser.company_name || currentUser.full_name}
+                        </div>
+                        <div className="text-[11px] text-zinc-500 truncate">{currentUser.city}</div>
+                      </div>
+
+                      {currentUser.role === 'user' && (
+                        <>
+                          <button
+                            onClick={() => { setActiveTab('my_requests'); setShowUserMenu(false); }}
+                            className={`w-full px-4 py-2.5 text-left text-sm flex items-center justify-between hover:bg-zinc-50 ${
+                              activeTab === 'my_requests' ? 'font-semibold text-zinc-900 bg-zinc-50' : 'text-zinc-700'
+                            }`}
+                          >
+                            <span className="flex items-center gap-2">
+                              <FileText className="w-4 h-4 text-zinc-400" /> Moja povpraševanja
+                            </span>
+                            <span className="text-xs bg-zinc-100 px-2 py-0.5 rounded-full text-zinc-600">
+                              {myRequestsCount}
+                            </span>
+                          </button>
+
+                          {currentUser.available_for_neighbor_help && (
+                            <button
+                              onClick={() => { setActiveTab('neighbor_feed'); setShowUserMenu(false); }}
+                              className={`w-full px-4 py-2.5 text-left text-sm flex items-center gap-2 hover:bg-zinc-50 ${
+                                activeTab === 'neighbor_feed' ? 'font-semibold text-emerald-700 bg-emerald-50/50' : 'text-zinc-700'
+                              }`}
+                            >
+                              <HeartHandshake className="w-4 h-4 text-emerald-600" /> Medsosedska pomoč
+                            </button>
+                          )}
+                        </>
+                      )}
+
+                      {currentUser.role === 'contractor' && (
+                        <button
+                          onClick={() => { setActiveTab('contractor_feed'); setShowUserMenu(false); }}
+                          className={`w-full px-4 py-2.5 text-left text-sm flex items-center gap-2 hover:bg-zinc-50 ${
+                            activeTab === 'contractor_feed' ? 'font-semibold text-zinc-900 bg-zinc-50' : 'text-zinc-700'
+                          }`}
+                        >
+                          <HardHat className="w-4 h-4 text-amber-600" /> Povpraševanja strank
+                        </button>
+                      )}
+
+                      <button
+                        onClick={() => { setActiveTab('profile'); setShowUserMenu(false); }}
+                        className={`w-full px-4 py-2.5 text-left text-sm flex items-center gap-2 hover:bg-zinc-50 ${
+                          activeTab === 'profile' ? 'font-semibold text-zinc-900 bg-zinc-50' : 'text-zinc-700'
+                        }`}
+                      >
+                        <Settings className="w-4 h-4 text-zinc-400" /> Moj račun
+                      </button>
+
+                      <div className="my-1 border-t border-zinc-100" />
+
+                      <button
+                        onClick={handleLogout}
+                        className="w-full px-4 py-2.5 text-left text-sm flex items-center gap-2 text-red-600 hover:bg-red-50"
+                      >
+                        <LogOut className="w-4 h-4" /> Odjava
+                      </button>
+                    </div>
+                  )}
+                </div>
               </>
             )}
           </nav>
@@ -1007,7 +1124,6 @@ export default function PopraviSiApp() {
 
                   {/* 4 KARTICE IZBIR */}
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-2">
-                    {/* DIY */}
                     <button
                       onClick={() => setSelectedPath('diy')}
                       className={`p-4 rounded-xl border text-left transition ${
@@ -1023,7 +1139,6 @@ export default function PopraviSiApp() {
                       </div>
                     </button>
 
-                    {/* SOSEDSKA POMOČ */}
                     <button
                       disabled={aiResult.riskLevel === 'high'}
                       onClick={() => setSelectedPath('neighbor')}
@@ -1042,7 +1157,6 @@ export default function PopraviSiApp() {
                       </div>
                     </button>
 
-                    {/* MOJSTER */}
                     <button
                       onClick={() => setSelectedPath('contractor')}
                       className={`p-4 rounded-xl border text-left transition ${
@@ -1054,7 +1168,6 @@ export default function PopraviSiApp() {
                       <div className="text-xs text-zinc-500 mt-1">Pridobi ponudbe podjetij</div>
                     </button>
 
-                    {/* OBOJE HKRATI (SOSEDJE + MOJSTRI) */}
                     <button
                       disabled={aiResult.riskLevel === 'high'}
                       onClick={() => setSelectedPath('both')}
@@ -1157,12 +1270,13 @@ export default function PopraviSiApp() {
             <h1 className="text-xl font-bold">Moja povpraševanja</h1>
             {requests.filter((r) => r.user_id === currentUser.id).length === 0 ? (
               <div className="bg-white rounded-2xl border border-zinc-200 p-8 text-center text-sm text-zinc-500">
-                Nimate še nobene oddane težave. Kliknite <strong>+ Težava</strong> zgoraj.
+                Nimate še nobene oddane težave. Kliknite <strong>+ Objavi novo delo</strong> zgoraj.
               </div>
             ) : (
               requests
                 .filter((r) => r.user_id === currentUser.id)
                 .map((req) => {
+                  const acceptedOffer = req.offers?.find((o) => o.status === 'accepted');
                   const alreadyReviewed = allReviews.some(
                     (rev) => rev.request_id === req.id && rev.reviewer_id === currentUser.id
                   );
@@ -1178,12 +1292,16 @@ export default function PopraviSiApp() {
                     <div key={req.id} className="bg-white rounded-2xl border border-zinc-200 p-5 space-y-4">
                       <div className="flex items-start justify-between gap-3">
                         <div>
-                          <div className="flex items-center gap-2 text-xs text-zinc-500">
+                          <div className="flex flex-wrap items-center gap-2 text-xs text-zinc-500">
                             <span className="font-medium text-emerald-600">{req.category}</span>
                             <span>•</span>
                             <span>{req.city}</span>
                             <span>•</span>
                             <span className="font-medium text-indigo-600">{serviceLabel}</span>
+                            <span>•</span>
+                            {req.status === 'open' && <span className="px-2 py-0.5 rounded-full bg-zinc-100 text-zinc-700 font-medium">Odprto</span>}
+                            {req.status === 'assigned' && <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 font-medium">V izvajanju</span>}
+                            {req.status === 'completed' && <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-medium">Zaključeno ✓</span>}
                           </div>
                           <h2 className="text-lg font-bold mt-1">{req.title}</h2>
                           <p className="text-sm text-zinc-600 mt-1">{req.description}</p>
@@ -1241,27 +1359,41 @@ export default function PopraviSiApp() {
                                 )}
                               </div>
 
-                              {/* ODKLENJEN KONTAKT IN OCENA */}
+                              {/* ODKLENJEN KONTAKT, ZAKLJUČEK PROJEKTA IN OCENA */}
                               {offer.status === 'accepted' && offer.provider && (
-                                <div className="mt-2 pt-2 border-t border-emerald-200/70 flex flex-wrap items-center justify-between gap-2">
+                                <div className="mt-2 pt-2.5 border-t border-emerald-200/70 flex flex-wrap items-center justify-between gap-2">
                                   <div className="text-xs text-zinc-700 space-y-0.5">
                                     <div><strong>Kontakt:</strong> {offer.provider.email} {offer.provider.phone ? `• ${offer.provider.phone}` : ''}</div>
                                   </div>
-                                  {!alreadyReviewed ? (
+
+                                  {/* KORAK 1: Naročnik zaključi projekt */}
+                                  {req.status === 'assigned' && (
                                     <button
-                                      onClick={() =>
-                                        setReviewModal({
-                                          requestId: req.id,
-                                          targetUser: offer.provider!,
-                                          isContractor: offer.offer_type === 'contractor',
-                                        })
-                                      }
-                                      className="px-3 py-1.5 rounded-lg bg-amber-500 text-white text-xs font-medium hover:bg-amber-600"
+                                      onClick={() => handleCompleteProject(req, acceptedOffer)}
+                                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-medium hover:bg-emerald-700"
                                     >
-                                      Zaključi in oceni
+                                      <CheckCircle className="w-3.5 h-3.5" /> Zaključi projekt
                                     </button>
-                                  ) : (
-                                    <span className="text-xs text-zinc-500">Ocena oddana ✓</span>
+                                  )}
+
+                                  {/* KORAK 2: Ocenjevanje je omogočeno šele ko je req.status === 'completed' */}
+                                  {req.status === 'completed' && (
+                                    !alreadyReviewed ? (
+                                      <button
+                                        onClick={() =>
+                                          setReviewModal({
+                                            requestId: req.id,
+                                            targetUser: offer.provider!,
+                                            isContractor: offer.offer_type === 'contractor',
+                                          })
+                                        }
+                                        className="px-3 py-1.5 rounded-lg bg-amber-500 text-white text-xs font-medium hover:bg-amber-600"
+                                      >
+                                        Oceni izvajalca
+                                      </button>
+                                    ) : (
+                                      <span className="text-xs text-zinc-500 font-medium">Ocena oddana ✓</span>
+                                    )
                                   )}
                                 </div>
                               )}
@@ -1276,17 +1408,33 @@ export default function PopraviSiApp() {
           </div>
         )}
 
-        {/* 3. ZAVIHEK: SOSEDSKA POMOČ (Za fizične osebe) */}
+        {/* 3. ZAVIHEK: MEDSOSEDSKA POMOČ (Za fizične osebe) */}
         {activeTab === 'neighbor_feed' && currentUser?.role === 'user' && (
           <div className="space-y-4">
             <div>
-              <h1 className="text-xl font-bold">Sosedska pomoč v bližini</h1>
+              <h1 className="text-xl font-bold">Medsosedska pomoč</h1>
               <p className="text-sm text-zinc-500">Brezplačna medsebojna pomoč med sosedi.</p>
             </div>
 
-            {requests
-              .filter((r) => (r.service_level === 'neighbor' || r.service_level === 'both') && r.user_id !== currentUser.id)
-              .map((req) => {
+            <CityFilterBar />
+
+            {(() => {
+              const filtered = requests.filter(
+                (r) =>
+                  (r.service_level === 'neighbor' || r.service_level === 'both') &&
+                  r.user_id !== currentUser.id &&
+                  (cityFilter === 'ALL' || r.city === cityFilter)
+              );
+
+              if (filtered.length === 0) {
+                return (
+                  <div className="bg-white rounded-2xl border border-zinc-200 p-8 text-center text-sm text-zinc-500">
+                    Za izbrani filter trenutno ni odprtih prošenj za sosedsko pomoč.
+                  </div>
+                );
+              }
+
+              return filtered.map((req) => {
                 const myOffer = req.offers?.find((o) => o.provider_id === currentUser.id);
                 const alreadyReviewed = allReviews.some(
                   (rev) => rev.request_id === req.id && rev.reviewer_id === currentUser.id
@@ -1299,7 +1447,7 @@ export default function PopraviSiApp() {
                         <div className="flex items-center gap-2 text-xs text-zinc-500 mb-1">
                           <UserBadge profile={req.author} />
                           <span>•</span>
-                          <span>{req.city}</span>
+                          <span className="font-medium text-zinc-700">{req.city}</span>
                         </div>
                         <h2 className="text-lg font-bold">{req.title}</h2>
                         <p className="text-sm text-zinc-600 mt-1">{req.description}</p>
@@ -1313,27 +1461,37 @@ export default function PopraviSiApp() {
                       <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-sm space-y-2">
                         <div className="font-medium text-emerald-800">
                           {myOffer.status === 'accepted'
-                            ? '🎉 Naročnik vas je izbral za pomoč!'
+                            ? req.status === 'completed'
+                              ? '✓ Projekt je zaključen!'
+                              : '🎉 Naročnik vas je izbral za pomoč!'
                             : '✓ Vaša ponudba za pomoč je oddana.'}
                         </div>
                         {myOffer.status === 'accepted' && req.author && (
-                          <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-emerald-200">
+                          <div className="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-emerald-200">
                             <span className="text-xs text-zinc-700">
                               Kontakt: {req.author.email} {req.author.phone ? `• ${req.author.phone}` : ''}
                             </span>
-                            {!alreadyReviewed && (
-                              <button
-                                onClick={() =>
-                                  setReviewModal({
-                                    requestId: req.id,
-                                    targetUser: req.author!,
-                                    isContractor: false,
-                                  })
-                                }
-                                className="px-3 py-1 rounded-lg bg-amber-500 text-white text-xs font-medium"
-                              >
-                                Oceni naročnika
-                              </button>
+                            {req.status === 'completed' ? (
+                              !alreadyReviewed ? (
+                                <button
+                                  onClick={() =>
+                                    setReviewModal({
+                                      requestId: req.id,
+                                      targetUser: req.author!,
+                                      isContractor: false,
+                                    })
+                                  }
+                                  className="px-3 py-1 rounded-lg bg-amber-500 text-white text-xs font-medium hover:bg-amber-600"
+                                >
+                                  Oceni naročnika
+                                </button>
+                              ) : (
+                                <span className="text-xs text-zinc-500 font-medium">Ocena oddana ✓</span>
+                              )
+                            ) : (
+                              <span className="text-[11px] text-emerald-700">
+                                Ocenjevanje bo mogoče, ko naročnik zaključi projekt.
+                              </span>
                             )}
                           </div>
                         )}
@@ -1380,11 +1538,12 @@ export default function PopraviSiApp() {
                         </button>
                       )
                     ) : (
-                      <span className="text-xs text-zinc-400">Oglas je že zaključen.</span>
+                      <span className="text-xs text-zinc-400">Oglas je že oddan ali zaključen.</span>
                     )}
                   </div>
                 );
-              })}
+              });
+            })()}
           </div>
         )}
 
@@ -1392,13 +1551,28 @@ export default function PopraviSiApp() {
         {activeTab === 'contractor_feed' && currentUser?.role === 'contractor' && (
           <div className="space-y-4">
             <div>
-              <h1 className="text-xl font-bold">Odprta povpraševanja strank</h1>
+              <h1 className="text-xl font-bold">Povpraševanja strank</h1>
               <p className="text-sm text-zinc-500">Preglejte AI tehnične povzetke in oddajte okvirno ponudbo.</p>
             </div>
 
-            {requests
-              .filter((r) => r.service_level === 'contractor' || r.service_level === 'both')
-              .map((req) => {
+            <CityFilterBar />
+
+            {(() => {
+              const filtered = requests.filter(
+                (r) =>
+                  (r.service_level === 'contractor' || r.service_level === 'both') &&
+                  (cityFilter === 'ALL' || r.city === cityFilter)
+              );
+
+              if (filtered.length === 0) {
+                return (
+                  <div className="bg-white rounded-2xl border border-zinc-200 p-8 text-center text-sm text-zinc-500">
+                    Za izbrani kraj trenutno ni objavljenih povpraševanj.
+                  </div>
+                );
+              }
+
+              return filtered.map((req) => {
                 const myOffer = req.offers?.find((o) => o.provider_id === currentUser.id);
                 const alreadyReviewed = allReviews.some(
                   (rev) => rev.request_id === req.id && rev.reviewer_id === currentUser.id
@@ -1411,7 +1585,7 @@ export default function PopraviSiApp() {
                         <div className="flex items-center gap-2 text-xs text-zinc-500 mb-1">
                           <span className="font-semibold text-amber-700">{req.category}</span>
                           <span>•</span>
-                          <span>{req.city}</span>
+                          <span className="font-medium text-zinc-700">{req.city}</span>
                           <span>•</span>
                           <UserBadge profile={req.author} />
                         </div>
@@ -1432,7 +1606,9 @@ export default function PopraviSiApp() {
                       <div className="p-3 rounded-xl bg-zinc-50 border border-zinc-200 text-sm space-y-2">
                         <div className="font-medium">
                           {myOffer.status === 'accepted'
-                            ? `🎉 Stranka vas je izbrala! (${myOffer.price} €)`
+                            ? req.status === 'completed'
+                              ? `✓ Projekt zaključen (${myOffer.price} €)`
+                              : `🎉 Stranka vas je izbrala! (${myOffer.price} €)`
                             : `✓ Oddana ponudba: ${myOffer.price} € (${myOffer.availability})`}
                         </div>
                         {myOffer.status === 'accepted' && req.author && (
@@ -1440,19 +1616,27 @@ export default function PopraviSiApp() {
                             <span className="text-xs text-zinc-700">
                               Kontakt stranke: {req.author.email} {req.author.phone ? `• ${req.author.phone}` : ''}
                             </span>
-                            {!alreadyReviewed && (
-                              <button
-                                onClick={() =>
-                                  setReviewModal({
-                                    requestId: req.id,
-                                    targetUser: req.author!,
-                                    isContractor: false,
-                                  })
-                                }
-                                className="px-3 py-1 rounded-lg bg-amber-500 text-white text-xs font-medium"
-                              >
-                                Oceni stranko
-                              </button>
+                            {req.status === 'completed' ? (
+                              !alreadyReviewed ? (
+                                <button
+                                  onClick={() =>
+                                    setReviewModal({
+                                      requestId: req.id,
+                                      targetUser: req.author!,
+                                      isContractor: false,
+                                    })
+                                  }
+                                  className="px-3 py-1 rounded-lg bg-amber-500 text-white text-xs font-medium hover:bg-amber-600"
+                                >
+                                  Oceni stranko
+                                </button>
+                              ) : (
+                                <span className="text-xs text-zinc-500 font-medium">Ocena oddana ✓</span>
+                              )
+                            ) : (
+                              <span className="text-[11px] text-zinc-500">
+                                Ocenjevanje bo na voljo, ko stranka zaključi projekt.
+                              </span>
                             )}
                           </div>
                         )}
@@ -1508,19 +1692,20 @@ export default function PopraviSiApp() {
                         </button>
                       )
                     ) : (
-                      <span className="text-xs text-zinc-400">Povpraševanje je že oddano drugemu izvajalcu.</span>
+                      <span className="text-xs text-zinc-400">Povpraševanje je že oddano ali zaključeno.</span>
                     )}
                   </div>
                 );
-              })}
+              });
+            })()}
           </div>
         )}
 
-        {/* 5. ZAVIHEK: UREJANJE LASTNEGA PROFILA */}
+        {/* 5. ZAVIHEK: MOJ RAČUN / UREJANJE PROFILA */}
         {activeTab === 'profile' && currentUser && (
           <div className="space-y-6">
             <div className="flex items-center justify-between">
-              <h1 className="text-xl font-bold">Moj profil</h1>
+              <h1 className="text-xl font-bold">Moj račun</h1>
               <button
                 onClick={() => setViewedProfileId(currentUser.id)}
                 className="text-sm text-emerald-600 font-medium hover:underline"

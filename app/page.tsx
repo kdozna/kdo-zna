@@ -6,10 +6,9 @@ import {
   Camera, Sparkles, Wrench, HeartHandshake, HardHat,
   MapPin, ShieldAlert, CheckCircle2, Star, User, LogOut,
   Clock, X, Loader2, Bell, Users, CheckCheck, FileText,
-  Settings, ChevronDown, Filter, CheckCircle
+  Settings, ChevronDown, Filter, CheckCircle, AlertTriangle, HelpCircle, Euro
 } from 'lucide-react';
 
-// Slovenski kraji za izbiro in filtriranje
 const SLOVENIAN_CITIES = [
   'Ljubljana', 'Maribor', 'Celje', 'Kranj', 'Koper', 'Novo mesto',
   'Velenje', 'Nova Gorica', 'Ptuj', 'Murska Sobota', 'Slovenska Bistrica',
@@ -32,17 +31,34 @@ interface Profile {
   created_at: string;
 }
 
+interface ClarifyingQuestion {
+  question: string;
+  options: string[];
+}
+
+interface MaterialItem {
+  item: string;
+  approxPrice: string;
+}
+
 interface AIAnalysis {
+  isRelevant: boolean;
+  rejectionMessage?: string;
+  needsClarification: boolean;
+  clarifyingQuestions?: ClarifyingQuestion[];
   title: string;
   category: string;
-  riskLevel: 'low' | 'high';
+  riskLevel: 'low' | 'medium' | 'high';
   riskReason: string;
+  safetyChecklist: string[];
   diy: {
     feasible: boolean;
-    estimatedCost: string;
-    estimatedTime: string;
+    estimatedMaterialCost: string;
+    estimatedContractorCost: string;
+    estimatedActiveTime: string;
+    dryingOrTotalTime: string;
     tools: string[];
-    materials: string[];
+    materials: MaterialItem[];
     steps: string[];
   };
   neighborSummary: string;
@@ -71,7 +87,7 @@ interface RequestItem {
   city: string;
   image_url: string | null;
   service_level: 'diy' | 'neighbor' | 'contractor' | 'both';
-  risk_level: 'low' | 'high';
+  risk_level: 'low' | 'medium' | 'high';
   ai_analysis: AIAnalysis;
   status: 'open' | 'assigned' | 'completed' | 'cancelled';
   selected_offer_id: string | null;
@@ -109,7 +125,7 @@ export default function PopraviSiApp() {
   const [allReviews, setAllReviews] = useState<Review[]>([]);
   const [loadingAuth, setLoadingAuth] = useState(true);
 
-  // Spustna menija (Obvestila & Uporabniški račun)
+  // Spustna menija
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [showNotifications, setShowNotifications] = useState(false);
   const [showUserMenu, setShowUserMenu] = useState(false);
@@ -136,13 +152,15 @@ export default function PopraviSiApp() {
   const [authError, setAuthError] = useState('');
   const [authSubmitting, setAuthSubmitting] = useState(false);
 
-  // Vnos nove težave
+  // Vnos nove težave in AI diagnostika
   const [description, setDescription] = useState('');
   const [city, setCity] = useState('Slovenska Bistrica');
   const [imageFile, setImageFile] = useState<File | null>(null);
   const [imagePreview, setImagePreview] = useState<string | null>(null);
   const [analyzing, setAnalyzing] = useState(false);
   const [aiResult, setAiResult] = useState<AIAnalysis | null>(null);
+  const [rejectionWarning, setRejectionWarning] = useState<string | null>(null);
+  const [clarificationAnswers, setClarificationAnswers] = useState<Record<string, string>>({});
   const [selectedPath, setSelectedPath] = useState<'diy' | 'neighbor' | 'contractor' | 'both' | null>(null);
   const [publishing, setPublishing] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -151,14 +169,14 @@ export default function PopraviSiApp() {
   const [requests, setRequests] = useState<RequestItem[]>([]);
   const [loadingData, setLoadingData] = useState(false);
 
-  // Oddaja ponudbe (Sosed ali Mojster)
+  // Oddaja ponudbe
   const [offeringRequestId, setOfferingRequestId] = useState<string | null>(null);
   const [offerPrice, setOfferPrice] = useState('');
   const [offerAvailability, setOfferAvailability] = useState('Danes popoldne ali jutri');
   const [offerMessage, setOfferMessage] = useState('');
   const [submittingOffer, setSubmittingOffer] = useState(false);
 
-  // Oddaja ocene (Rating)
+  // Oddaja ocene
   const [reviewModal, setReviewModal] = useState<{ requestId: string; targetUser: Profile; isContractor: boolean } | null>(null);
   const [reviewRating, setReviewRating] = useState(5);
   const [reviewTags, setReviewTags] = useState<string[]>([]);
@@ -175,7 +193,6 @@ export default function PopraviSiApp() {
   const [editNeighborAvailable, setEditNeighborAvailable] = useState(true);
   const [savingProfile, setSavingProfile] = useState(false);
 
-  // Zapiranje spustnih menijev ob kliku izven njih
   useEffect(() => {
     function handleClickOutside(e: MouseEvent) {
       if (notifDropdownRef.current && !notifDropdownRef.current.contains(e.target as Node)) {
@@ -189,13 +206,11 @@ export default function PopraviSiApp() {
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
-  // Inicializacija seje in nalaganje podatkov
   useEffect(() => {
     checkUser();
     fetchAllData();
   }, []);
 
-  // Osveži obvestila ko se prijavi uporabnik
   useEffect(() => {
     if (currentUser) {
       fetchNotifications(currentUser.id);
@@ -423,7 +438,6 @@ export default function PopraviSiApp() {
     setActiveTab('new');
   }
 
-  // Nalaganje slike v predogled
   function handleImageSelect(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -435,12 +449,27 @@ export default function PopraviSiApp() {
     reader.readAsDataURL(file);
   }
 
-  // Klic pravega Gemini AI API-ja
-  async function handleAnalyzeWithAI() {
+  // Klic pravega Gemini AI API-ja (s podporo za podvprašanja in zaščito pred zlorabo)
+  async function handleAnalyzeWithAI(isFollowUp = false) {
     if (!description.trim() && !imagePreview) return;
+
+    // Gost ima 1 brezplačno AI analizo, za nadaljnje se zahteva prijava
+    if (!currentUser && !isFollowUp) {
+      const guestUsed = localStorage.getItem('popravi_guest_ai_used');
+      if (guestUsed === 'true') {
+        setAuthMode('register');
+        setShowAuthModal(true);
+        return;
+      }
+    }
+
     setAnalyzing(true);
-    setAiResult(null);
-    setSelectedPath(null);
+    setRejectionWarning(null);
+    if (!isFollowUp) {
+      setAiResult(null);
+      setClarificationAnswers({});
+      setSelectedPath(null);
+    }
 
     try {
       let imageBase64 = null;
@@ -453,18 +482,42 @@ export default function PopraviSiApp() {
       const res = await fetch('/api/analyze', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ description, imageBase64, mimeType }),
+        body: JSON.stringify({
+          description,
+          imageBase64,
+          mimeType,
+          clarifications: isFollowUp ? clarificationAnswers : undefined,
+        }),
       });
 
-      const data = await res.json();
+      const data: AIAnalysis & { error?: string } = await res.json();
       if (!res.ok) {
         alert(data.error || 'Napaka pri AI analizi.');
         return;
       }
 
+      if (!currentUser) {
+        localStorage.setItem('popravi_guest_ai_used', 'true');
+      }
+
+      // 1. Preveri Vratarja (jabolčni štrudel itd.)
+      if (data.isRelevant === false) {
+        setRejectionWarning(
+          data.rejectionMessage ||
+            'Popravi.si je specializiran izključno za popravila doma, opravila v okolici in pomoč mojstrov. Vnesite opis težave ali projekta.'
+        );
+        setAiResult(null);
+        return;
+      }
+
+      // 2. Shrani rezultat (bodisi podvprašanja ali končni rezultat)
       setAiResult(data);
-      if (data.riskLevel === 'high') {
-        setSelectedPath('contractor');
+      if (!data.needsClarification) {
+        if (data.riskLevel === 'high') {
+          setSelectedPath('contractor');
+        } else {
+          setSelectedPath('diy');
+        }
       }
     } catch (err) {
       alert('Napaka pri povezavi s strežnikom.');
@@ -500,11 +553,20 @@ export default function PopraviSiApp() {
         }
       }
 
+      // V opis dodamo tudi odgovore na podvprašanja, da imajo mojstri/sosedi vse podatke
+      let fullDescription = description || aiResult.title;
+      if (Object.keys(clarificationAnswers).length > 0) {
+        const extraDetails = Object.entries(clarificationAnswers)
+          .map(([q, a]) => `${q} ${a}`)
+          .join(' | ');
+        fullDescription += `\nDodatni podatki: ${extraDetails}`;
+      }
+
       const { error } = await supabase.from('requests').insert([
         {
           user_id: currentUser.id,
           title: aiResult.title,
-          description: description || aiResult.title,
+          description: fullDescription,
           category: aiResult.category,
           city: city,
           image_url: uploadedImageUrl,
@@ -517,7 +579,6 @@ export default function PopraviSiApp() {
 
       if (error) throw error;
 
-      // Pošlji obvestila sosedom in/ali mojstrom v istem kraju
       const profilesList = Object.values(allProfiles);
       for (const prof of profilesList) {
         if (prof.id === currentUser.id) continue;
@@ -544,6 +605,7 @@ export default function PopraviSiApp() {
       setImageFile(null);
       setImagePreview(null);
       setAiResult(null);
+      setClarificationAnswers({});
       setSelectedPath(null);
       await fetchAllData();
       await fetchNotifications(currentUser.id);
@@ -555,7 +617,7 @@ export default function PopraviSiApp() {
     }
   }
 
-  // Oddaja ponudbe (Sosed ali Mojster)
+  // Oddaja ponudbe
   async function handleSubmitOffer(req: RequestItem) {
     if (!currentUser) return;
     setSubmittingOffer(true);
@@ -594,7 +656,7 @@ export default function PopraviSiApp() {
     }
   }
 
-  // Izbira ponudnika s strani naročnika (projekt preide v stanje 'assigned' - v izvajanju)
+  // Izbira ponudnika
   async function handleSelectOffer(req: RequestItem, offer: Offer) {
     try {
       await supabase
@@ -626,7 +688,7 @@ export default function PopraviSiApp() {
     }
   }
 
-  // Naročnik označi projekt kot zaključen (odklene medsebojno ocenjevanje za oba)
+  // Naročnik označi projekt kot zaključen
   async function handleCompleteProject(req: RequestItem, acceptedOffer?: Offer) {
     try {
       const { error } = await supabase
@@ -651,7 +713,7 @@ export default function PopraviSiApp() {
     }
   }
 
-  // Oddaja ocene (dovoljena šele ko je req.status === 'completed')
+  // Oddaja ocene
   async function handleSubmitReview(e: React.FormEvent) {
     e.preventDefault();
     if (!currentUser || !reviewModal) return;
@@ -748,7 +810,6 @@ export default function PopraviSiApp() {
     );
   }
 
-  // Komponenta za filtriranje po krajih
   function CityFilterBar() {
     return (
       <div className="bg-white rounded-2xl border border-zinc-200 p-3 flex flex-wrap items-center justify-between gap-2">
@@ -805,7 +866,7 @@ export default function PopraviSiApp() {
 
   return (
     <div className="min-h-screen bg-zinc-50 text-zinc-900 font-sans">
-      {/* PREČIŠČENA ZGORNJA NAVIGACIJA */}
+      {/* ZGORNJA NAVIGACIJA */}
       <header className="sticky top-0 z-30 bg-white/90 backdrop-blur border-b border-zinc-200">
         <div className="max-w-3xl mx-auto px-4 h-14 flex items-center justify-between">
           <button
@@ -828,7 +889,6 @@ export default function PopraviSiApp() {
               </button>
             ) : (
               <>
-                {/* 1. PRIMARNI GUMB: + Objavi novo delo (za naročnike) */}
                 {currentUser.role === 'user' && (
                   <button
                     onClick={() => setActiveTab('new')}
@@ -842,7 +902,7 @@ export default function PopraviSiApp() {
                   </button>
                 )}
 
-                {/* 2. OBVESTILA (ZVONČEK) */}
+                {/* OBVESTILA (ZVONČEK) */}
                 <div className="relative" ref={notifDropdownRef}>
                   <button
                     onClick={() => {
@@ -865,7 +925,6 @@ export default function PopraviSiApp() {
                     )}
                   </button>
 
-                  {/* SPUSTNI SEZNAM OBVESTIL */}
                   {showNotifications && (
                     <div className="absolute right-0 mt-2 w-80 sm:w-96 bg-white rounded-2xl border border-zinc-200 shadow-xl z-50 overflow-hidden">
                       <div className="px-4 py-3 border-b border-zinc-100 flex items-center justify-between bg-zinc-50/70">
@@ -923,7 +982,7 @@ export default function PopraviSiApp() {
                   )}
                 </div>
 
-                {/* 3. IKONA UPORABNIKA Z DROPDOWN MENIJEM */}
+                {/* UPORABNIŠKI MENI */}
                 <div className="relative" ref={userMenuRef}>
                   <button
                     onClick={() => {
@@ -1016,13 +1075,13 @@ export default function PopraviSiApp() {
 
       {/* GLAVNA VSEBINA */}
       <main className="max-w-3xl mx-auto px-4 py-6">
-        {/* 1. ZAVIHEK: ODDAJA NOVE TEŽAVE (Gost ali Naročnik) */}
+        {/* 1. ZAVIHEK: ODDAJA NOVE TEŽAVE */}
         {activeTab === 'new' && currentUser?.role !== 'contractor' && (
           <div className="space-y-6">
             <div>
               <h1 className="text-2xl font-bold tracking-tight">Kaj je treba popraviti ali urediti?</h1>
               <p className="text-sm text-zinc-500 mt-1">
-                Opišite težavo ali priložite fotografijo. AI bo pripravil DIY navodila ali povezal s sosedi in mojstri.
+                Opišite težavo ali priložite fotografijo. AI bo izračunal stroške, material, čas in korake ali vas povezal s sosedi in mojstri.
               </p>
             </div>
 
@@ -1031,7 +1090,7 @@ export default function PopraviSiApp() {
                 rows={3}
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
-                placeholder="Npr.: Pod kuhinjskim koritom kaplja sifon, ali pa: Potrebujem pomoč pri prenosu pralnega stroja..."
+                placeholder="Npr.: Pod kuhinjskim koritom kaplja sifon, ali pa: Rad bi pobelil dnevno sobo..."
                 className="w-full resize-none border-0 focus:ring-0 text-base placeholder:text-zinc-400 p-0"
               />
 
@@ -1081,7 +1140,7 @@ export default function PopraviSiApp() {
                 </div>
 
                 <button
-                  onClick={handleAnalyzeWithAI}
+                  onClick={() => handleAnalyzeWithAI(false)}
                   disabled={analyzing || (!description.trim() && !imagePreview)}
                   className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-zinc-900 text-white text-sm font-medium hover:bg-zinc-800 disabled:opacity-40 transition"
                 >
@@ -1094,10 +1153,93 @@ export default function PopraviSiApp() {
               </div>
             </div>
 
-            {/* AI REZULTAT IN IZBIRA POTI */}
-            {aiResult && (
-              <div className="space-y-4 animate-fadeIn">
-                <div className="bg-white rounded-2xl border border-zinc-200 p-5 space-y-4">
+            {/* OPOZORILO VRATARJA (NEPRIMEREN PROMPT) */}
+            {rejectionWarning && (
+              <div className="p-4 rounded-2xl bg-red-50 border border-red-200 flex items-start gap-3 text-sm text-red-900">
+                <AlertTriangle className="w-5 h-5 text-red-600 shrink-0 mt-0.5" />
+                <div>
+                  <div className="font-bold">Vnos ni povezan s popravili ali opravili doma</div>
+                  <p className="mt-1 text-red-800">{rejectionWarning}</p>
+                </div>
+              </div>
+            )}
+
+            {/* KORAK 1.5: PODVPRAŠANJA AI-JA ZA NATANČNO OCENO */}
+            {aiResult && aiResult.needsClarification && aiResult.clarifyingQuestions && (
+              <div className="bg-white rounded-2xl border-2 border-emerald-500/40 p-5 space-y-5 shadow-sm">
+                <div className="flex items-start gap-3">
+                  <div className="w-8 h-8 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
+                    <HelpCircle className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <h2 className="text-base font-bold text-zinc-900">
+                      Za natančen izračun materiala, časa in cene potrebujem še par podatkov:
+                    </h2>
+                    <p className="text-xs text-zinc-500 mt-0.5">
+                      Izberite ustrezne odgovore spodaj, da pripravim natančen popis.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="space-y-4">
+                  {aiResult.clarifyingQuestions.map((cq, idx) => (
+                    <div key={idx} className="space-y-2">
+                      <div className="text-sm font-semibold text-zinc-800">
+                        {idx + 1}. {cq.question}
+                      </div>
+                      <div className="flex flex-wrap gap-2">
+                        {cq.options.map((opt, oIdx) => {
+                          const isSelected = clarificationAnswers[cq.question] === opt;
+                          return (
+                            <button
+                              key={oIdx}
+                              type="button"
+                              onClick={() =>
+                                setClarificationAnswers((prev) => ({
+                                  ...prev,
+                                  [cq.question]: opt,
+                                }))
+                              }
+                              className={`px-3 py-1.5 rounded-xl text-xs font-medium border transition ${
+                                isSelected
+                                  ? 'bg-emerald-600 text-white border-emerald-600'
+                                  : 'bg-zinc-50 text-zinc-700 border-zinc-200 hover:border-zinc-300'
+                              }`}
+                            >
+                              {opt}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                <div className="pt-2 flex flex-wrap items-center justify-between gap-2 border-t border-zinc-100">
+                  <span className="text-xs text-zinc-400">
+                    Odgovorjeno: {Object.keys(clarificationAnswers).length} / {aiResult.clarifyingQuestions.length}
+                  </span>
+                  <button
+                    type="button"
+                    disabled={analyzing || Object.keys(clarificationAnswers).length === 0}
+                    onClick={() => handleAnalyzeWithAI(true)}
+                    className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-emerald-600 text-white text-sm font-medium hover:bg-emerald-700 disabled:opacity-40 transition"
+                  >
+                    {analyzing ? (
+                      <><Loader2 className="w-4 h-4 animate-spin" /> Računam...</>
+                    ) : (
+                      <><Sparkles className="w-4 h-4" /> Izračunaj natančno oceno</>
+                    )}
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* KONČNI AI REZULTAT IN IZBIRA POTI */}
+            {aiResult && !aiResult.needsClarification && (
+              <div className="space-y-4">
+                <div className="bg-white rounded-2xl border border-zinc-200 p-5 space-y-5">
+                  {/* GLAVA REZULTATA */}
                   <div className="flex items-start justify-between gap-4">
                     <div>
                       <span className="text-xs font-semibold uppercase tracking-wider text-emerald-600">
@@ -1105,44 +1247,94 @@ export default function PopraviSiApp() {
                       </span>
                       <h2 className="text-xl font-bold mt-0.5">{aiResult.title}</h2>
                     </div>
-                    <span className={`px-2.5 py-1 rounded-full text-xs font-medium ${
-                      aiResult.riskLevel === 'high' ? 'bg-amber-100 text-amber-800' : 'bg-emerald-50 text-emerald-700'
-                    }`}>
-                      {aiResult.riskLevel === 'high' ? 'Zahtevno / Strokovno' : 'Varno opravilo'}
+                    <span
+                      className={`px-2.5 py-1 rounded-full text-xs font-semibold shrink-0 ${
+                        aiResult.riskLevel === 'high'
+                          ? 'bg-red-100 text-red-800'
+                          : aiResult.riskLevel === 'medium'
+                          ? 'bg-amber-100 text-amber-800'
+                          : 'bg-emerald-50 text-emerald-700'
+                      }`}
+                    >
+                      {aiResult.riskLevel === 'high'
+                        ? 'Visoko tveganje / Mojster'
+                        : aiResult.riskLevel === 'medium'
+                        ? 'Potrebna previdnost'
+                        : 'Varno opravilo'}
                     </span>
                   </div>
 
-                  {aiResult.riskLevel === 'high' && (
-                    <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 flex gap-3 text-sm text-amber-900">
-                      <ShieldAlert className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
-                      <div>
-                        <p className="font-semibold">Varnostno opozorilo</p>
-                        <p className="mt-0.5 text-amber-800">{aiResult.riskReason}</p>
+                  {/* VARNOSTNE VAROVALKE (MEDIUM IN HIGH) */}
+                  {(aiResult.riskLevel === 'high' || aiResult.riskLevel === 'medium') && (
+                    <div
+                      className={`p-4 rounded-xl border space-y-2 text-sm ${
+                        aiResult.riskLevel === 'high'
+                          ? 'bg-red-50 border-red-200 text-red-950'
+                          : 'bg-amber-50 border-amber-200 text-amber-950'
+                      }`}
+                    >
+                      <div className="flex items-center gap-2 font-bold">
+                        <ShieldAlert
+                          className={`w-5 h-5 shrink-0 ${
+                            aiResult.riskLevel === 'high' ? 'text-red-600' : 'text-amber-600'
+                          }`}
+                        />
+                        <span>
+                          {aiResult.riskLevel === 'high'
+                            ? 'STROGO VARNOSTNO OPOZORILO'
+                            : 'VARNOSTNI PREVERI PRED ZAČETKOM'}
+                        </span>
                       </div>
+                      <p className="text-xs leading-relaxed">{aiResult.riskReason}</p>
+                      {aiResult.safetyChecklist && aiResult.safetyChecklist.length > 0 && (
+                        <ul className="list-disc list-inside text-xs space-y-1 pt-1 font-medium">
+                          {aiResult.safetyChecklist.map((item, idx) => (
+                            <li key={idx}>{item}</li>
+                          ))}
+                        </ul>
+                      )}
                     </div>
                   )}
 
+                  {/* HITRI PREGLED STROŠKOV IN ČASA */}
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                    <div className="p-3 rounded-xl bg-zinc-50 border border-zinc-100">
+                      <div className="text-[11px] text-zinc-500">Material (DIY)</div>
+                      <div className="text-sm font-bold text-zinc-900 mt-0.5">{aiResult.diy.estimatedMaterialCost}</div>
+                    </div>
+                    <div className="p-3 rounded-xl bg-zinc-50 border border-zinc-100">
+                      <div className="text-[11px] text-zinc-500">Okvirno mojster</div>
+                      <div className="text-sm font-bold text-zinc-900 mt-0.5">{aiResult.diy.estimatedContractorCost}</div>
+                    </div>
+                    <div className="p-3 rounded-xl bg-zinc-50 border border-zinc-100">
+                      <div className="text-[11px] text-zinc-500">Aktivno delo</div>
+                      <div className="text-sm font-bold text-zinc-900 mt-0.5">{aiResult.diy.estimatedActiveTime}</div>
+                    </div>
+                    <div className="p-3 rounded-xl bg-zinc-50 border border-zinc-100">
+                      <div className="text-[11px] text-zinc-500">Skupni čas</div>
+                      <div className="text-sm font-bold text-zinc-900 mt-0.5">{aiResult.diy.dryingOrTotalTime}</div>
+                    </div>
+                  </div>
+
                   {/* 4 KARTICE IZBIR */}
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-2">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-1">
                     <button
                       onClick={() => setSelectedPath('diy')}
-                      className={`p-4 rounded-xl border text-left transition ${
+                      className={`p-3.5 rounded-xl border text-left transition ${
                         selectedPath === 'diy' ? 'border-zinc-900 bg-zinc-50 ring-1 ring-zinc-900' : 'border-zinc-200 hover:border-zinc-300'
                       }`}
                     >
-                      <Wrench className="w-5 h-5 text-zinc-700 mb-2" />
+                      <Wrench className="w-5 h-5 text-zinc-700 mb-1.5" />
                       <div className="font-semibold text-sm">
                         {aiResult.riskLevel === 'high' ? 'Priprava na mojstra' : 'Popravi sam (DIY)'}
                       </div>
-                      <div className="text-xs text-zinc-500 mt-1">
-                        {aiResult.diy.estimatedCost} • {aiResult.diy.estimatedTime}
-                      </div>
+                      <div className="text-xs text-zinc-500 mt-0.5">Navodila & material</div>
                     </button>
 
                     <button
                       disabled={aiResult.riskLevel === 'high'}
                       onClick={() => setSelectedPath('neighbor')}
-                      className={`p-4 rounded-xl border text-left transition ${
+                      className={`p-3.5 rounded-xl border text-left transition ${
                         aiResult.riskLevel === 'high'
                           ? 'opacity-40 cursor-not-allowed bg-zinc-50 border-zinc-200'
                           : selectedPath === 'neighbor'
@@ -1150,28 +1342,28 @@ export default function PopraviSiApp() {
                           : 'border-zinc-200 hover:border-zinc-300'
                       }`}
                     >
-                      <HeartHandshake className="w-5 h-5 text-emerald-600 mb-2" />
+                      <HeartHandshake className="w-5 h-5 text-emerald-600 mb-1.5" />
                       <div className="font-semibold text-sm">Samo sosedje</div>
-                      <div className="text-xs text-zinc-500 mt-1">
-                        {aiResult.riskLevel === 'high' ? 'Zaklenjeno zaradi varnosti' : 'Brezplačna pomoč v bližini'}
+                      <div className="text-xs text-zinc-500 mt-0.5">
+                        {aiResult.riskLevel === 'high' ? 'Zaklenjeno zaradi varnosti' : 'Brezplačna pomoč'}
                       </div>
                     </button>
 
                     <button
                       onClick={() => setSelectedPath('contractor')}
-                      className={`p-4 rounded-xl border text-left transition ${
+                      className={`p-3.5 rounded-xl border text-left transition ${
                         selectedPath === 'contractor' ? 'border-zinc-900 bg-zinc-50 ring-1 ring-zinc-900' : 'border-zinc-200 hover:border-zinc-300'
                       }`}
                     >
-                      <HardHat className="w-5 h-5 text-amber-600 mb-2" />
+                      <HardHat className="w-5 h-5 text-amber-600 mb-1.5" />
                       <div className="font-semibold text-sm">Samo mojstri</div>
-                      <div className="text-xs text-zinc-500 mt-1">Pridobi ponudbe podjetij</div>
+                      <div className="text-xs text-zinc-500 mt-0.5">Ponudbe podjetij</div>
                     </button>
 
                     <button
                       disabled={aiResult.riskLevel === 'high'}
                       onClick={() => setSelectedPath('both')}
-                      className={`p-4 rounded-xl border text-left transition ${
+                      className={`p-3.5 rounded-xl border text-left transition ${
                         aiResult.riskLevel === 'high'
                           ? 'opacity-40 cursor-not-allowed bg-zinc-50 border-zinc-200'
                           : selectedPath === 'both'
@@ -1179,10 +1371,10 @@ export default function PopraviSiApp() {
                           : 'border-zinc-200 hover:border-zinc-300'
                       }`}
                     >
-                      <Users className="w-5 h-5 text-indigo-600 mb-2" />
+                      <Users className="w-5 h-5 text-indigo-600 mb-1.5" />
                       <div className="font-semibold text-sm">Sosedje + Mojstri</div>
-                      <div className="text-xs text-zinc-500 mt-1">
-                        {aiResult.riskLevel === 'high' ? 'Zaklenjeno zaradi varnosti' : 'Objavi hkrati obema skupinama'}
+                      <div className="text-xs text-zinc-500 mt-0.5">
+                        {aiResult.riskLevel === 'high' ? 'Zaklenjeno zaradi varnosti' : 'Objavi obojim hkrati'}
                       </div>
                     </button>
                   </div>
@@ -1192,21 +1384,28 @@ export default function PopraviSiApp() {
                     <div className="pt-4 border-t border-zinc-100 space-y-4 text-sm">
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <div className="bg-zinc-50 p-3.5 rounded-xl">
-                          <div className="font-semibold mb-1.5">Potrebno orodje:</div>
-                          <ul className="list-disc list-inside text-zinc-600 space-y-1">
+                          <div className="font-semibold mb-2">Potrebno orodje:</div>
+                          <ul className="list-disc list-inside text-zinc-600 space-y-1 text-xs">
                             {aiResult.diy.tools.map((t, i) => <li key={i}>{t}</li>)}
                           </ul>
                         </div>
                         <div className="bg-zinc-50 p-3.5 rounded-xl">
-                          <div className="font-semibold mb-1.5">Material:</div>
-                          <ul className="list-disc list-inside text-zinc-600 space-y-1">
-                            {aiResult.diy.materials.map((m, i) => <li key={i}>{m}</li>)}
+                          <div className="font-semibold mb-2">Popis materiala in okvirne cene:</div>
+                          <ul className="space-y-1.5 text-xs">
+                            {aiResult.diy.materials.map((m, i) => (
+                              <li key={i} className="flex items-center justify-between gap-2 text-zinc-700">
+                                <span>• {m.item}</span>
+                                <span className="font-semibold text-zinc-900 shrink-0">{m.approxPrice}</span>
+                              </li>
+                            ))}
                           </ul>
                         </div>
                       </div>
                       <div>
-                        <div className="font-semibold mb-2">Koraki:</div>
-                        <ol className="list-decimal list-inside space-y-2 text-zinc-700">
+                        <div className="font-semibold mb-2">
+                          {aiResult.riskLevel === 'high' ? 'Kaj narediti do prihoda mojstra:' : 'Natančni koraki izvedbe:'}
+                        </div>
+                        <ol className="list-decimal list-inside space-y-2 text-zinc-700 text-xs sm:text-sm leading-relaxed">
                           {aiResult.diy.steps.map((s, i) => <li key={i}>{s}</li>)}
                         </ol>
                       </div>
@@ -1264,7 +1463,7 @@ export default function PopraviSiApp() {
           </div>
         )}
 
-        {/* 2. ZAVIHEK: MOJA POVPRAŠEVANJA IN PONUDBE (Naročnik) */}
+        {/* 2. ZAVIHEK: MOJA POVPRAŠEVANJA */}
         {activeTab === 'my_requests' && currentUser && (
           <div className="space-y-4">
             <h1 className="text-xl font-bold">Moja povpraševanja</h1>
@@ -1304,14 +1503,13 @@ export default function PopraviSiApp() {
                             {req.status === 'completed' && <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-medium">Zaključeno ✓</span>}
                           </div>
                           <h2 className="text-lg font-bold mt-1">{req.title}</h2>
-                          <p className="text-sm text-zinc-600 mt-1">{req.description}</p>
+                          <p className="text-sm text-zinc-600 mt-1 whitespace-pre-line">{req.description}</p>
                         </div>
                         {req.image_url && (
                           <img src={req.image_url} alt={req.title} className="w-20 h-20 rounded-xl object-cover border border-zinc-200 shrink-0" />
                         )}
                       </div>
 
-                      {/* SEZNAM PREJETIH PONUDB */}
                       <div className="pt-3 border-t border-zinc-100 space-y-3">
                         <div className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
                           Prejete ponudbe ({req.offers?.length || 0})
@@ -1359,14 +1557,12 @@ export default function PopraviSiApp() {
                                 )}
                               </div>
 
-                              {/* ODKLENJEN KONTAKT, ZAKLJUČEK PROJEKTA IN OCENA */}
                               {offer.status === 'accepted' && offer.provider && (
                                 <div className="mt-2 pt-2.5 border-t border-emerald-200/70 flex flex-wrap items-center justify-between gap-2">
                                   <div className="text-xs text-zinc-700 space-y-0.5">
                                     <div><strong>Kontakt:</strong> {offer.provider.email} {offer.provider.phone ? `• ${offer.provider.phone}` : ''}</div>
                                   </div>
 
-                                  {/* KORAK 1: Naročnik zaključi projekt */}
                                   {req.status === 'assigned' && (
                                     <button
                                       onClick={() => handleCompleteProject(req, acceptedOffer)}
@@ -1376,7 +1572,6 @@ export default function PopraviSiApp() {
                                     </button>
                                   )}
 
-                                  {/* KORAK 2: Ocenjevanje je omogočeno šele ko je req.status === 'completed' */}
                                   {req.status === 'completed' && (
                                     !alreadyReviewed ? (
                                       <button
@@ -1408,7 +1603,7 @@ export default function PopraviSiApp() {
           </div>
         )}
 
-        {/* 3. ZAVIHEK: MEDSOSEDSKA POMOČ (Za fizične osebe) */}
+        {/* 3. ZAVIHEK: MEDSOSEDSKA POMOČ */}
         {activeTab === 'neighbor_feed' && currentUser?.role === 'user' && (
           <div className="space-y-4">
             <div>
@@ -1450,7 +1645,7 @@ export default function PopraviSiApp() {
                           <span className="font-medium text-zinc-700">{req.city}</span>
                         </div>
                         <h2 className="text-lg font-bold">{req.title}</h2>
-                        <p className="text-sm text-zinc-600 mt-1">{req.description}</p>
+                        <p className="text-sm text-zinc-600 mt-1 whitespace-pre-line">{req.description}</p>
                       </div>
                       {req.image_url && (
                         <img src={req.image_url} alt={req.title} className="w-20 h-20 rounded-xl object-cover border border-zinc-200" />
@@ -1547,7 +1742,7 @@ export default function PopraviSiApp() {
           </div>
         )}
 
-        {/* 4. ZAVIHEK: POVPRAŠEVANJA ZA MOJSTRE (Podjetja / s.p.) */}
+        {/* 4. ZAVIHEK: POVPRAŠEVANJA ZA MOJSTRE */}
         {activeTab === 'contractor_feed' && currentUser?.role === 'contractor' && (
           <div className="space-y-4">
             <div>
@@ -1590,7 +1785,7 @@ export default function PopraviSiApp() {
                           <UserBadge profile={req.author} />
                         </div>
                         <h2 className="text-lg font-bold">{req.title}</h2>
-                        <p className="text-sm text-zinc-600 mt-1">{req.description}</p>
+                        <p className="text-sm text-zinc-600 mt-1 whitespace-pre-line">{req.description}</p>
                         {req.ai_analysis?.contractorSummary && (
                           <div className="mt-2 p-2.5 rounded-lg bg-zinc-50 text-xs text-zinc-600 border border-zinc-100">
                             <strong>AI povzetek:</strong> {req.ai_analysis.contractorSummary}
@@ -1701,7 +1896,7 @@ export default function PopraviSiApp() {
           </div>
         )}
 
-        {/* 5. ZAVIHEK: MOJ RAČUN / UREJANJE PROFILA */}
+        {/* 5. ZAVIHEK: MOJ RAČUN */}
         {activeTab === 'profile' && currentUser && (
           <div className="space-y-6">
             <div className="flex items-center justify-between">

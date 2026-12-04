@@ -3,10 +3,9 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { supabase } from '@/lib/supabase';
 import {
-  Camera, Send, Sparkles, Wrench, HeartHandshake, HardHat,
+  Camera, Sparkles, Wrench, HeartHandshake, HardHat,
   MapPin, ShieldAlert, CheckCircle2, Star, User, LogOut,
-  Plus, Clock, Euro, Phone, Mail, Edit3, X, ChevronRight,
-  AlertTriangle, Loader2, Award, Image as ImageIcon
+  Clock, X, Loader2, Bell, Users, CheckCheck
 } from 'lucide-react';
 
 // Slovenski kraji za izbiro
@@ -70,7 +69,7 @@ interface RequestItem {
   category: string;
   city: string;
   image_url: string | null;
-  service_level: 'diy' | 'neighbor' | 'contractor';
+  service_level: 'diy' | 'neighbor' | 'contractor' | 'both';
   risk_level: 'low' | 'high';
   ai_analysis: AIAnalysis;
   status: 'open' | 'assigned' | 'completed' | 'cancelled';
@@ -92,12 +91,27 @@ interface Review {
   reviewer?: Profile;
 }
 
+interface NotificationItem {
+  id: string;
+  user_id: string;
+  title: string;
+  message: string;
+  link_tab: 'new' | 'my_requests' | 'neighbor_feed' | 'contractor_feed' | 'profile';
+  is_read: boolean;
+  created_at: string;
+}
+
 export default function PopraviSiApp() {
   // Avtentikacija in profili
   const [currentUser, setCurrentUser] = useState<Profile | null>(null);
   const [allProfiles, setAllProfiles] = useState<Record<string, Profile>>({});
   const [allReviews, setAllReviews] = useState<Review[]>([]);
   const [loadingAuth, setLoadingAuth] = useState(true);
+
+  // Obvestila (Notifications)
+  const [notifications, setNotifications] = useState<NotificationItem[]>([]);
+  const [showNotifications, setShowNotifications] = useState(false);
+  const notifDropdownRef = useRef<HTMLDivElement>(null);
 
   // Navigacija
   const [activeTab, setActiveTab] = useState<'new' | 'my_requests' | 'neighbor_feed' | 'contractor_feed' | 'profile'>('new');
@@ -125,7 +139,7 @@ export default function PopraviSiApp() {
   const [imagePreview, setImagePreview] = useState<string | null>(null);
   const [analyzing, setAnalyzing] = useState(false);
   const [aiResult, setAiResult] = useState<AIAnalysis | null>(null);
-  const [selectedPath, setSelectedPath] = useState<'diy' | 'neighbor' | 'contractor' | null>(null);
+  const [selectedPath, setSelectedPath] = useState<'diy' | 'neighbor' | 'contractor' | 'both' | null>(null);
   const [publishing, setPublishing] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -157,11 +171,31 @@ export default function PopraviSiApp() {
   const [editNeighborAvailable, setEditNeighborAvailable] = useState(true);
   const [savingProfile, setSavingProfile] = useState(false);
 
+  // Zapiranje spustnega menija obvestil ob kliku izven njega
+  useEffect(() => {
+    function handleClickOutside(e: MouseEvent) {
+      if (notifDropdownRef.current && !notifDropdownRef.current.contains(e.target as Node)) {
+        setShowNotifications(false);
+      }
+    }
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
+
   // Inicializacija seje in nalaganje podatkov
   useEffect(() => {
     checkUser();
     fetchAllData();
   }, []);
+
+  // Osveži obvestila ko se prijavi uporabnik
+  useEffect(() => {
+    if (currentUser) {
+      fetchNotifications(currentUser.id);
+    } else {
+      setNotifications([]);
+    }
+  }, [currentUser]);
 
   async function checkUser() {
     setLoadingAuth(true);
@@ -192,6 +226,60 @@ export default function PopraviSiApp() {
     setEditBio(p.bio || '');
     setEditSkills((p.skills || []).join(', '));
     setEditNeighborAvailable(p.available_for_neighbor_help);
+  }
+
+  async function fetchNotifications(userId: string) {
+    const { data } = await supabase
+      .from('notifications')
+      .select('*')
+      .eq('user_id', userId)
+      .order('created_at', { ascending: false })
+      .limit(20);
+    if (data) {
+      setNotifications(data as NotificationItem[]);
+    }
+  }
+
+  // Pomožna funkcija za ustvarjanje novega obvestila v bazi
+  async function createNotification(
+    targetUserId: string,
+    title: string,
+    message: string,
+    linkTab: 'new' | 'my_requests' | 'neighbor_feed' | 'contractor_feed' | 'profile'
+  ) {
+    await supabase.from('notifications').insert([
+      {
+        user_id: targetUserId,
+        title,
+        message,
+        link_tab: linkTab,
+        is_read: false,
+      },
+    ]);
+  }
+
+  async function handleMarkNotificationRead(notif: NotificationItem) {
+    if (!notif.is_read) {
+      await supabase
+        .from('notifications')
+        .update({ is_read: true })
+        .eq('id', notif.id);
+      setNotifications((prev) =>
+        prev.map((n) => (n.id === notif.id ? { ...n, is_read: true } : n))
+      );
+    }
+    setShowNotifications(false);
+    setActiveTab(notif.link_tab);
+  }
+
+  async function handleMarkAllRead() {
+    if (!currentUser) return;
+    await supabase
+      .from('notifications')
+      .update({ is_read: true })
+      .eq('user_id', currentUser.id)
+      .eq('is_read', false);
+    setNotifications((prev) => prev.map((n) => ({ ...n, is_read: true })));
   }
 
   async function fetchAllData() {
@@ -301,11 +389,18 @@ export default function PopraviSiApp() {
             bio: regRole === 'contractor' ? `Registriran izvajalec storitev (${regCompany}).` : 'Član skupnosti Popravi.si.',
             skills: [],
             available_for_neighbor_help: regRole === 'user',
-            is_verified: regRole === 'contractor', // Za MVP testiranje takoj označimo
+            is_verified: regRole === 'contractor',
           };
 
           const { error: profError } = await supabase.from('profiles').insert([newProfile]);
           if (profError) throw profError;
+
+          await createNotification(
+            data.user.id,
+            'Dobrodošli na Popravi.si!',
+            'Vaš profil je uspešno ustvarjen. Zdaj lahko objavite težavo ali pomagate drugim.',
+            regRole === 'contractor' ? 'contractor_feed' : 'new'
+          );
 
           await checkUser();
           await fetchAllData();
@@ -375,8 +470,8 @@ export default function PopraviSiApp() {
     }
   }
 
-  // Objava oglasa v bazo (Sosedska pomoč ali Mojster)
-  async function handlePublishRequest(level: 'neighbor' | 'contractor') {
+  // Objava oglasa v bazo (Sosedska pomoč, Mojster ali Oboje hkrati)
+  async function handlePublishRequest(level: 'neighbor' | 'contractor' | 'both') {
     if (!currentUser) {
       setShowAuthModal(true);
       return;
@@ -387,7 +482,6 @@ export default function PopraviSiApp() {
     try {
       let uploadedImageUrl: string | null = null;
 
-      // Če je priložena slika, jo naloži v Supabase Storage
       if (imageFile) {
         const fileExt = imageFile.name.split('.').pop();
         const fileName = `${currentUser.id}-${Date.now()}.${fileExt}`;
@@ -420,6 +514,29 @@ export default function PopraviSiApp() {
 
       if (error) throw error;
 
+      // Pošlji obvestila sosedom in/ali mojstrom v istem kraju
+      const profilesList = Object.values(allProfiles);
+      for (const prof of profilesList) {
+        if (prof.id === currentUser.id) continue;
+        if (prof.city !== city) continue;
+
+        if ((level === 'neighbor' || level === 'both') && prof.role === 'user' && prof.available_for_neighbor_help) {
+          await createNotification(
+            prof.id,
+            `Nova sosedska prošnja (${city})`,
+            `${currentUser.full_name} potrebuje pomoč: ${aiResult.title}`,
+            'neighbor_feed'
+          );
+        } else if ((level === 'contractor' || level === 'both') && prof.role === 'contractor') {
+          await createNotification(
+            prof.id,
+            `Novo povpraševanje (${city})`,
+            `Stranka išče izvajalca za: ${aiResult.title}`,
+            'contractor_feed'
+          );
+        }
+      }
+
       // Počisti obrazec in osveži podatke
       setDescription('');
       setImageFile(null);
@@ -427,6 +544,7 @@ export default function PopraviSiApp() {
       setAiResult(null);
       setSelectedPath(null);
       await fetchAllData();
+      await fetchNotifications(currentUser.id);
       setActiveTab('my_requests');
     } catch (err: any) {
       alert('Napaka pri objavi oglasa: ' + err.message);
@@ -454,6 +572,16 @@ export default function PopraviSiApp() {
       ]);
 
       if (error) throw error;
+
+      // Obvesti naročnika o novi ponudbi
+      const senderName = isContractor && currentUser.company_name ? currentUser.company_name : currentUser.full_name;
+      await createNotification(
+        req.user_id,
+        isContractor ? `Nova ponudba mojstra (${offerPrice} €)` : 'Sosed ponuja brezplačno pomoč!',
+        `${senderName} se je odzval na oglas "${req.title}".`,
+        'my_requests'
+      );
+
       setOfferingRequestId(null);
       setOfferPrice('');
       setOfferMessage('');
@@ -466,23 +594,31 @@ export default function PopraviSiApp() {
   }
 
   // Izbira ponudnika s strani naročnika
-  async function handleSelectOffer(reqId: string, offerId: string) {
+  async function handleSelectOffer(req: RequestItem, offer: Offer) {
     try {
       await supabase
         .from('requests')
-        .update({ status: 'assigned', selected_offer_id: offerId })
-        .eq('id', reqId);
+        .update({ status: 'assigned', selected_offer_id: offer.id })
+        .eq('id', req.id);
 
       await supabase
         .from('offers')
         .update({ status: 'accepted' })
-        .eq('id', offerId);
+        .eq('id', offer.id);
 
       await supabase
         .from('offers')
         .update({ status: 'rejected' })
-        .eq('request_id', reqId)
-        .neq('id', offerId);
+        .eq('request_id', req.id)
+        .neq('id', offer.id);
+
+      // Obvesti izbranega ponudnika
+      await createNotification(
+        offer.provider_id,
+        '🎉 Naročnik vas je izbral!',
+        `Izbrani ste bili za oglas "${req.title}". Kontaktni podatki so zdaj odklenjeni.`,
+        offer.offer_type === 'contractor' ? 'contractor_feed' : 'neighbor_feed'
+      );
 
       await fetchAllData();
     } catch (err: any) {
@@ -507,7 +643,15 @@ export default function PopraviSiApp() {
         },
       ]);
 
-      // Če naročnik ocenjuje izvajalca, označi oglas kot zaključen
+      // Obvesti ocenjenega uporabnika
+      const reviewerName = currentUser.company_name || currentUser.full_name;
+      await createNotification(
+        reviewModal.targetUser.id,
+        `Prejeli ste novo oceno (${reviewRating} ★)`,
+        `${reviewerName} je ocenil vaše sodelovanje: "${reviewComment}"`,
+        'profile'
+      );
+
       if (currentUser.role === 'user') {
         await supabase
           .from('requests')
@@ -586,6 +730,8 @@ export default function PopraviSiApp() {
     );
   }
 
+  const unreadCount = notifications.filter((n) => !n.is_read).length;
+
   if (loadingAuth) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-zinc-50 text-zinc-500">
@@ -652,6 +798,84 @@ export default function PopraviSiApp() {
                     Povpraševanja
                   </button>
                 )}
+
+                {/* ZVONČEK Z OBVESTILI */}
+                <div className="relative" ref={notifDropdownRef}>
+                  <button
+                    onClick={() => {
+                      setShowNotifications(!showNotifications);
+                      if (!showNotifications && currentUser) {
+                        fetchNotifications(currentUser.id);
+                      }
+                    }}
+                    className={`relative p-1.5 rounded-lg transition ${showNotifications ? 'bg-zinc-200 text-zinc-900' : 'text-zinc-600 hover:bg-zinc-100'}`}
+                    title="Obvestila"
+                  >
+                    <Bell className="w-4 h-4" />
+                    {unreadCount > 0 && (
+                      <span className="absolute -top-0.5 -right-0.5 min-w-[16px] h-4 px-1 rounded-full bg-red-600 text-white text-[10px] font-bold flex items-center justify-center leading-none">
+                        {unreadCount > 9 ? '9+' : unreadCount}
+                      </span>
+                    )}
+                  </button>
+
+                  {/* SPUSTNI SEZNAM OBVESTIL */}
+                  {showNotifications && (
+                    <div className="absolute right-0 mt-2 w-80 sm:w-96 bg-white rounded-2xl border border-zinc-200 shadow-xl z-50 overflow-hidden">
+                      <div className="px-4 py-3 border-b border-zinc-100 flex items-center justify-between bg-zinc-50/70">
+                        <span className="font-bold text-sm">Obvestila ({unreadCount} novih)</span>
+                        {unreadCount > 0 && (
+                          <button
+                            onClick={handleMarkAllRead}
+                            className="inline-flex items-center gap-1 text-xs font-medium text-emerald-600 hover:text-emerald-700"
+                          >
+                            <CheckCheck className="w-3.5 h-3.5" /> Označi prebrano
+                          </button>
+                        )}
+                      </div>
+
+                      <div className="max-h-80 overflow-y-auto divide-y divide-zinc-100">
+                        {notifications.length === 0 ? (
+                          <div className="p-6 text-center text-xs text-zinc-500">
+                            Trenutno nimate nobenih obvestil.
+                          </div>
+                        ) : (
+                          notifications.map((notif) => (
+                            <button
+                              key={notif.id}
+                              onClick={() => handleMarkNotificationRead(notif)}
+                              className={`w-full text-left px-4 py-3 hover:bg-zinc-50 transition flex items-start gap-2.5 ${
+                                !notif.is_read ? 'bg-emerald-50/40' : ''
+                              }`}
+                            >
+                              <span
+                                className={`w-2 h-2 rounded-full mt-1.5 shrink-0 ${
+                                  !notif.is_read ? 'bg-emerald-600' : 'bg-transparent'
+                                }`}
+                              />
+                              <div className="flex-1 min-w-0">
+                                <div className="text-xs font-bold text-zinc-900 truncate">
+                                  {notif.title}
+                                </div>
+                                <p className="text-xs text-zinc-600 mt-0.5 line-clamp-2">
+                                  {notif.message}
+                                </p>
+                                <span className="text-[10px] text-zinc-400 mt-1 block">
+                                  {new Date(notif.created_at).toLocaleString('sl-SI', {
+                                    day: '2-digit',
+                                    month: '2-digit',
+                                    hour: '2-digit',
+                                    minute: '2-digit',
+                                  })}
+                                </span>
+                              </div>
+                            </button>
+                          ))
+                        )}
+                      </div>
+                    </div>
+                  )}
+                </div>
 
                 <button
                   onClick={() => setActiveTab('profile')}
@@ -781,8 +1005,8 @@ export default function PopraviSiApp() {
                     </div>
                   )}
 
-                  {/* 3 KARTICE IZBIR */}
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2">
+                  {/* 4 KARTICE IZBIR */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-2">
                     {/* DIY */}
                     <button
                       onClick={() => setSelectedPath('diy')}
@@ -812,7 +1036,7 @@ export default function PopraviSiApp() {
                       }`}
                     >
                       <HeartHandshake className="w-5 h-5 text-emerald-600 mb-2" />
-                      <div className="font-semibold text-sm">Sosedska pomoč</div>
+                      <div className="font-semibold text-sm">Samo sosedje</div>
                       <div className="text-xs text-zinc-500 mt-1">
                         {aiResult.riskLevel === 'high' ? 'Zaklenjeno zaradi varnosti' : 'Brezplačna pomoč v bližini'}
                       </div>
@@ -826,8 +1050,27 @@ export default function PopraviSiApp() {
                       }`}
                     >
                       <HardHat className="w-5 h-5 text-amber-600 mb-2" />
-                      <div className="font-semibold text-sm">Najemi mojstra</div>
+                      <div className="font-semibold text-sm">Samo mojstri</div>
                       <div className="text-xs text-zinc-500 mt-1">Pridobi ponudbe podjetij</div>
+                    </button>
+
+                    {/* OBOJE HKRATI (SOSEDJE + MOJSTRI) */}
+                    <button
+                      disabled={aiResult.riskLevel === 'high'}
+                      onClick={() => setSelectedPath('both')}
+                      className={`p-4 rounded-xl border text-left transition ${
+                        aiResult.riskLevel === 'high'
+                          ? 'opacity-40 cursor-not-allowed bg-zinc-50 border-zinc-200'
+                          : selectedPath === 'both'
+                          ? 'border-indigo-600 bg-indigo-50/50 ring-1 ring-indigo-600'
+                          : 'border-zinc-200 hover:border-zinc-300'
+                      }`}
+                    >
+                      <Users className="w-5 h-5 text-indigo-600 mb-2" />
+                      <div className="font-semibold text-sm">Sosedje + Mojstri</div>
+                      <div className="text-xs text-zinc-500 mt-1">
+                        {aiResult.riskLevel === 'high' ? 'Zaklenjeno zaradi varnosti' : 'Objavi hkrati obema skupinama'}
+                      </div>
                     </button>
                   </div>
 
@@ -886,6 +1129,22 @@ export default function PopraviSiApp() {
                       </button>
                     </div>
                   )}
+
+                  {selectedPath === 'both' && (
+                    <div className="pt-4 border-t border-zinc-100 space-y-3">
+                      <div className="p-3 rounded-xl bg-indigo-50/70 text-xs text-indigo-900 space-y-1">
+                        <div><strong>Za sosede:</strong> {aiResult.neighborSummary}</div>
+                        <div><strong>Za mojstre:</strong> {aiResult.contractorSummary}</div>
+                      </div>
+                      <button
+                        onClick={() => handlePublishRequest('both')}
+                        disabled={publishing}
+                        className="w-full py-2.5 rounded-xl bg-indigo-600 text-white font-medium text-sm hover:bg-indigo-700 transition"
+                      >
+                        {publishing ? 'Objavljam...' : currentUser ? 'Objavi hkrati sosedom in mojstrom' : 'Prijavi se in objavi obojim'}
+                      </button>
+                    </div>
+                  )}
                 </div>
               </div>
             )}
@@ -904,10 +1163,16 @@ export default function PopraviSiApp() {
               requests
                 .filter((r) => r.user_id === currentUser.id)
                 .map((req) => {
-                  const acceptedOffer = req.offers?.find((o) => o.id === req.selected_offer_id);
                   const alreadyReviewed = allReviews.some(
                     (rev) => rev.request_id === req.id && rev.reviewer_id === currentUser.id
                   );
+
+                  const serviceLabel =
+                    req.service_level === 'both'
+                      ? 'Sosedje + Mojstri'
+                      : req.service_level === 'neighbor'
+                      ? 'Sosedska pomoč'
+                      : 'Mojster';
 
                   return (
                     <div key={req.id} className="bg-white rounded-2xl border border-zinc-200 p-5 space-y-4">
@@ -918,7 +1183,7 @@ export default function PopraviSiApp() {
                             <span>•</span>
                             <span>{req.city}</span>
                             <span>•</span>
-                            <span>{req.service_level === 'neighbor' ? 'Sosedska pomoč' : 'Mojster'}</span>
+                            <span className="font-medium text-indigo-600">{serviceLabel}</span>
                           </div>
                           <h2 className="text-lg font-bold mt-1">{req.title}</h2>
                           <p className="text-sm text-zinc-600 mt-1">{req.description}</p>
@@ -964,7 +1229,7 @@ export default function PopraviSiApp() {
 
                                 {req.status === 'open' && (
                                   <button
-                                    onClick={() => handleSelectOffer(req.id, offer.id)}
+                                    onClick={() => handleSelectOffer(req, offer)}
                                     className="px-3 py-1.5 rounded-lg bg-zinc-900 text-white text-xs font-medium hover:bg-zinc-800"
                                   >
                                     Izberi tega ponudnika
@@ -1020,7 +1285,7 @@ export default function PopraviSiApp() {
             </div>
 
             {requests
-              .filter((r) => r.service_level === 'neighbor' && r.user_id !== currentUser.id)
+              .filter((r) => (r.service_level === 'neighbor' || r.service_level === 'both') && r.user_id !== currentUser.id)
               .map((req) => {
                 const myOffer = req.offers?.find((o) => o.provider_id === currentUser.id);
                 const alreadyReviewed = allReviews.some(
@@ -1132,7 +1397,7 @@ export default function PopraviSiApp() {
             </div>
 
             {requests
-              .filter((r) => r.service_level === 'contractor')
+              .filter((r) => r.service_level === 'contractor' || r.service_level === 'both')
               .map((req) => {
                 const myOffer = req.offers?.find((o) => o.provider_id === currentUser.id);
                 const alreadyReviewed = allReviews.some(

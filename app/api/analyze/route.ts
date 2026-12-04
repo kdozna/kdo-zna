@@ -1,13 +1,13 @@
 import { NextResponse } from 'next/server';
 import { GoogleGenAI, Type } from '@google/genai';
 
-// Rate limiter: največ 10 zahtevkov na IP na uro
+// Rate limiter: največ 15 zahtevkov na IP na uro
 const rateLimitMap = new Map<string, { count: number; resetTime: number }>();
 
 function checkRateLimit(ip: string): boolean {
   const now = Date.now();
   const windowMs = 60 * 60 * 1000;
-  const maxRequests = 10;
+  const maxRequests = 15;
 
   const record = rateLimitMap.get(ip);
   if (!record || now > record.resetTime) {
@@ -42,16 +42,16 @@ Tvoja naloga je analizirati uporabnikov vnos (besedilo in/ali sliko) in vrniti s
 
 1. PRAVILO VRATARJA (DOMAIN GUARDRAIL):
 - Najprej preveri, ali je vnos ali slika povezana z domom, stanovanjem, hišo, vrtom, okolico, popravili, vzdrževanjem, montažo, inštalacijami, avtomobilom/kolesom ali selitvijo.
-- Če uporabnik sprašuje po receptih (npr. jabolčni štrudel), šolskih spisih, programiranju, splošnem klepetu ali čemerkoli nepovezanem z opravili okoli doma, TAKOJ nastavi "isRelevant": false in v "rejectionMessage" napiši vljudno pojasnilo, da je Popravi.si namenjen izključno popravilom doma in opravilom v okolici. Ostala polja pusti prazna/privzeta.
+- Če uporabnik sprašuje po receptih (npr. jabolčni štrudel), šolskih spisih, programiranju, splošnem klepetu ali čemerkoli nepovezanem z opravili okoli doma, TAKOJ nastavi "isRelevant": false in v "rejectionMessage" napiši vljudno pojasnilo, da je Popravi.si namenjen izključno popravilom doma in opravilom v okolici. Ostala polja izpusti.
 
 2. PRAVILO PODVPRAŠANJ (CLARIFYING QUESTIONS):
-- Če uporabnik še NI podal odgovorov na podvprašanja (polje clarifications je prazno) IN je opis preveč splošen za natančen izračun materiala, časa ali cene (npr. "Rad bi pobelil sobo", "Pušča mi pipa", "Rad bi položil laminat", "Zamenjal bi vtičnico"), nastavi "needsClarification": true in zastavi 2 do 3 kratka, konkretna vprašanja z 2–4 predlaganimi kratkimi odgovori (options), da uporabnik le klikne.
-- Če je opis že dovolj jasen (npr. "Menjava sifona pod kuhinjskim koritom, standardni PVC") ALI če uporabnik že pošilja odgovore na podvprašanja, nastavi "needsClarification": false in pripravi celovito, natančno analizo!
+- Če uporabnik še NI podal odgovorov na podvprašanja (polje clarifications je prazno) IN je opis preveč splošen za natančen izračun materiala, časa ali cene (npr. "Rad bi pobelil sobo", "Pušča mi pipa", "Rad bi položil laminat", "Zamenjal bi vtičnico"), nastavi "isRelevant": true, "needsClarification": true in zastavi 2 do 3 kratka, konkretna vprašanja v "clarifyingQuestions" z 2–4 kratkimi predlaganimi odgovori (options). Ostala polja lahko takrat izpustiš.
+- Če je opis že dovolj jasen (npr. "Menjava sifona pod kuhinjskim koritom, standardni PVC") ALI če uporabnik že pošilja odgovore na podvprašanja, nastavi "isRelevant": true, "needsClarification": false in obvezno izpolni VSA preostala polja (title, category, riskLevel, riskReason, safetyChecklist, diy, neighborSummary, contractorSummary)!
 
 3. VARNOSTNI NIVOJI (3 STOPNJE):
 - "low": Varna opravila (beljenje, košnja, sestavljanje pohištva, menjava sifona, silikoniranje, selitev).
-- "medium": Srednje tveganje (menjava vtičnice/stikala/luči, vrtanje v steno zaradi kablov/cevi, delo na višji lestvi, uporaba kotne brusilke/žage). Obvezno izpolni "safetyChecklist" (kaj mora izklopiti ali preveriti pred začetkom).
-- "high": Nevarna strokovna dela (glavna elektro omarica, priklop indukcijske plošče/pečice/bojlerja na 3 faze, plinske napeljave, nosilne stene, streha, azbest). Pri "high" v "steps" navedi izključno ukrepe za zavarovanje prostora do prihoda pooblaščenega mojstra, v "safetyChecklist" pa jasno zapiši, zakaj je poseg smrtno nevaren ali prinaša izgubo garancije/zavarovanja.
+- "medium": Srednje tveganje (menjava vtičnice/stikala/luči, vrtanje v steno zaradi kablov/cevi, delo na višji lestvi, uporaba kotne brusilke/žage). Obvezno izpolni "safetyChecklist".
+- "high": Nevarna strokovna dela (glavna elektro omarica, priklop indukcijske plošče/pečice/bojlerja na 3 faze, plinske napeljave, nosilne stene, streha, azbest). Pri "high" v "steps" navedi izključno ukrepe za zavarovanje prostora do prihoda pooblaščenega mojstra, v "safetyChecklist" pa jasno zapiši, zakaj je poseg nevaren.
 
 4. NATANČNOST STROŠKOV IN MATERIALA (SLOVENSKI TRG):
 - Cene materiala in dela oceni realno v EUR glede na slovenske trgovine (Merkur, Bauhaus, Obi) in slovenske obrtnike.
@@ -68,7 +68,7 @@ Tvoja naloga je analizirati uporabnikov vnos (besedilo in/ali sliko) in vrniti s
     if (clarifications && Object.keys(clarifications).length > 0) {
       promptText += `\n\nDODATNI ODGOVORI UPORABNIKA NA PODVPRAŠANJA:\n${Object.entries(clarifications)
         .map(([q, a]) => `- ${q}: ${a}`)
-        .join('\n')}\n\nZdaj imaš vse podatke. Nastavi needsClarification = false in pripravi končno natančno oceno!`;
+        .join('\n')}\n\nZdaj imaš vse podatke. Nastavi needsClarification = false in pripravi končno natančno oceno z vsemi polji!`;
     }
     contents.push(promptText);
 
@@ -81,9 +81,9 @@ Tvoja naloga je analizirati uporabnikov vnos (besedilo in/ali sliko) in vrniti s
         responseSchema: {
           type: Type.OBJECT,
           properties: {
-            isRelevant: { type: Type.BOOLEAN, description: 'true če gre za popravilo/opravilo doma, false za neprimerne prompte' },
-            rejectionMessage: { type: Type.STRING, description: 'Sporočilo ob zavrnitvi, če isRelevant = false' },
-            needsClarification: { type: Type.BOOLEAN, description: 'true če potrebuješ 2-3 dodatna vprašanja pred končno oceno' },
+            isRelevant: { type: Type.BOOLEAN },
+            rejectionMessage: { type: Type.STRING },
+            needsClarification: { type: Type.BOOLEAN },
             clarifyingQuestions: {
               type: Type.ARRAY,
               items: {
@@ -102,46 +102,45 @@ Tvoja naloga je analizirati uporabnikov vnos (besedilo in/ali sliko) in vrniti s
             safetyChecklist: {
               type: Type.ARRAY,
               items: { type: Type.STRING },
-              description: 'Seznam obveznih varnostnih ukrepov pred začetkom dela',
             },
             diy: {
               type: Type.OBJECT,
               properties: {
                 feasible: { type: Type.BOOLEAN },
-                estimatedMaterialCost: { type: Type.STRING, description: 'Skupni strošek materiala v EUR (npr. 35–50 €)' },
-                estimatedContractorCost: { type: Type.STRING, description: 'Okvirna cena dela mojstra v EUR za primerjavo (npr. 120–180 €)' },
-                estimatedActiveTime: { type: Type.STRING, description: 'Čas aktivnega dela (npr. 2–3 ure)' },
-                dryingOrTotalTime: { type: Type.STRING, description: 'Skupni čas vključno s sušenjem/pripravo (npr. 24 ur zaradi sušenja)' },
+                estimatedMaterialCost: { type: Type.STRING },
+                estimatedContractorCost: { type: Type.STRING },
+                estimatedActiveTime: { type: Type.STRING },
+                dryingOrTotalTime: { type: Type.STRING },
                 tools: { type: Type.ARRAY, items: { type: Type.STRING } },
                 materials: {
                   type: Type.ARRAY,
                   items: {
                     type: Type.OBJECT,
                     properties: {
-                      item: { type: Type.STRING, description: 'Naziv in količina materiala' },
-                      approxPrice: { type: Type.STRING, description: 'Okvirna cena v EUR' },
+                      item: { type: Type.STRING },
+                      approxPrice: { type: Type.STRING },
                     },
                     required: ['item', 'approxPrice'],
                   },
                 },
-                steps: { type: Type.ARRAY, items: { type: Type.STRING }, description: 'Natančni, strokovni koraki izvedbe' },
+                steps: { type: Type.ARRAY, items: { type: Type.STRING } },
               },
-              required: ['feasible', 'estimatedMaterialCost', 'estimatedContractorCost', 'estimatedActiveTime', 'dryingOrTotalTime', 'tools', 'materials', 'steps'],
             },
             neighborSummary: { type: Type.STRING },
             contractorSummary: { type: Type.STRING },
           },
-          required: ['isRelevant', 'needsClarification', 'title', 'category', 'riskLevel', 'riskReason', 'safetyChecklist', 'diy', 'neighborSummary', 'contractorSummary'],
+          required: ['isRelevant', 'needsClarification'],
         },
       },
     });
 
-    const resultJson = JSON.parse(response.text || '{}');
+    const rawText = response.text || '{}';
+    const resultJson = JSON.parse(rawText);
     return NextResponse.json(resultJson);
   } catch (error: any) {
     console.error('Gemini API napaka:', error);
     return NextResponse.json(
-      { error: 'Prišlo je do napake pri AI analizi. Poskusite znova.' },
+      { error: `Napaka pri AI analizi: ${error?.message || 'Poskusite znova.'}` },
       { status: 500 }
     );
   }

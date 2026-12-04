@@ -1,13 +1,13 @@
 import { NextResponse } from 'next/server';
 import { GoogleGenAI, Type } from '@google/genai';
 
-// Rate limiter: največ 20 zahtevkov na IP na uro
+// Rate limiter: največ 25 zahtevkov na IP na uro
 const rateLimitMap = new Map<string, { count: number; resetTime: number }>();
 
 function checkRateLimit(ip: string): boolean {
   const now = Date.now();
   const windowMs = 60 * 60 * 1000;
-  const maxRequests = 20;
+  const maxRequests = 25;
 
   const record = rateLimitMap.get(ip);
   if (!record || now > record.resetTime) {
@@ -35,6 +35,10 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: 'Vnesite opis ali priložite sliko.' }, { status: 400 });
     }
 
+    if (!process.env.GEMINI_API_KEY) {
+      return NextResponse.json({ error: 'Manjka GEMINI_API_KEY v nastavitvah strežnika.' }, { status: 500 });
+    }
+
     const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
 
     const systemPrompt = `Si slovenski mojster in tehnični svetovalec na platformi Popravi.si. Analiziraj opis in/ali sliko ter vrni jedrnat, natančen JSON v slovenščini.
@@ -59,54 +63,48 @@ export async function POST(req: Request) {
     }
     contents.push(`Opis težave/projekta: ${description || 'Glej priloženo sliko.'}`);
 
-    const config = {
-      systemInstruction: systemPrompt,
-      thinkingConfig: { thinkingBudget: 0 },
-      responseMimeType: 'application/json',
-      responseSchema: {
-        type: Type.OBJECT,
-        properties: {
-          isRelevant: { type: Type.BOOLEAN },
-          rejectionMessage: { type: Type.STRING },
-          title: { type: Type.STRING },
-          category: { type: Type.STRING },
-          riskLevel: { type: Type.STRING, enum: ['low', 'medium', 'high'] },
-          riskReason: { type: Type.STRING },
-          safetyChecklist: {
-            type: Type.ARRAY,
-            items: { type: Type.STRING },
-          },
-          diy: {
-            type: Type.OBJECT,
-            properties: {
-              feasible: { type: Type.BOOLEAN },
-              estimatedMaterialCost: { type: Type.STRING },
-              estimatedContractorCost: { type: Type.STRING },
-              estimatedActiveTime: { type: Type.STRING },
-              dryingOrTotalTime: { type: Type.STRING },
-              tools: { type: Type.ARRAY, items: { type: Type.STRING } },
-              materials: {
-                type: Type.ARRAY,
-                items: {
-                  type: Type.OBJECT,
-                  properties: {
-                    item: { type: Type.STRING },
-                    approxPrice: { type: Type.STRING },
-                  },
-                  required: ['item', 'approxPrice'],
-                },
-              },
-              steps: { type: Type.ARRAY, items: { type: Type.STRING } },
-            },
-          },
-          neighborSummary: { type: Type.STRING },
-          contractorSummary: { type: Type.STRING },
+    const responseSchema = {
+      type: Type.OBJECT,
+      properties: {
+        isRelevant: { type: Type.BOOLEAN },
+        rejectionMessage: { type: Type.STRING },
+        title: { type: Type.STRING },
+        category: { type: Type.STRING },
+        riskLevel: { type: Type.STRING, enum: ['low', 'medium', 'high'] },
+        riskReason: { type: Type.STRING },
+        safetyChecklist: {
+          type: Type.ARRAY,
+          items: { type: Type.STRING },
         },
-        required: ['isRelevant'],
+        diy: {
+          type: Type.OBJECT,
+          properties: {
+            feasible: { type: Type.BOOLEAN },
+            estimatedMaterialCost: { type: Type.STRING },
+            estimatedContractorCost: { type: Type.STRING },
+            estimatedActiveTime: { type: Type.STRING },
+            dryingOrTotalTime: { type: Type.STRING },
+            tools: { type: Type.ARRAY, items: { type: Type.STRING } },
+            materials: {
+              type: Type.ARRAY,
+              items: {
+                type: Type.OBJECT,
+                properties: {
+                  item: { type: Type.STRING },
+                  approxPrice: { type: Type.STRING },
+                },
+                required: ['item', 'approxPrice'],
+              },
+            },
+            steps: { type: Type.ARRAY, items: { type: Type.STRING } },
+          },
+        },
+        neighborSummary: { type: Type.STRING },
+        contractorSummary: { type: Type.STRING },
       },
+      required: ['isRelevant'],
     };
 
-    // Primarni hiter model + samodejni fallback ob preobremenitvi (503/429)
     const modelsToTry = ['gemini-2.5-flash', 'gemini-2.5-flash-lite'];
     let responseText = '';
     let lastError: any = null;
@@ -116,20 +114,22 @@ export async function POST(req: Request) {
         const response = await ai.models.generateContent({
           model: modelName,
           contents: contents,
-          config: modelName === 'gemini-2.5-flash'
-            ? config
-            : { ...config, thinkingConfig: undefined },
+          config: {
+            systemInstruction: systemPrompt,
+            responseMimeType: 'application/json',
+            responseSchema: responseSchema,
+          },
         });
         responseText = response.text || '';
         if (responseText) break;
       } catch (err: any) {
         lastError = err;
-        console.warn(`Model ${modelName} ni uspel, poskušam naslednjega:`, err?.message);
+        console.warn(`Model ${modelName} napaka:`, err?.message);
       }
     }
 
     if (!responseText) {
-      throw lastError || new Error('Strežnik AI je trenutno zaseden. Poskusite znova čez nekaj sekund.');
+      throw lastError || new Error('Model ni vrnil odgovora.');
     }
 
     const resultJson = JSON.parse(responseText);
@@ -137,8 +137,8 @@ export async function POST(req: Request) {
   } catch (error: any) {
     console.error('Gemini API napaka:', error);
     return NextResponse.json(
-      { error: 'AI strežnik je trenutno močno obremenjen. Prosimo, poskusite znova čez nekaj sekund.' },
-      { status: 503 }
+      { error: `AI napaka: ${error?.message || 'Neznana napaka na strežniku.'}` },
+      { status: 500 }
     );
   }
 }

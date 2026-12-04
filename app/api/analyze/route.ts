@@ -63,73 +63,59 @@ export async function POST(req: Request) {
     }
     contents.push(`Opis težave/projekta: ${description || 'Glej priloženo sliko.'}`);
 
-    const responseSchema = {
-      type: Type.OBJECT,
-      properties: {
-        isRelevant: { type: Type.BOOLEAN },
-        rejectionMessage: { type: Type.STRING },
-        title: { type: Type.STRING },
-        category: { type: Type.STRING },
-        riskLevel: { type: Type.STRING, enum: ['low', 'medium', 'high'] },
-        riskReason: { type: Type.STRING },
-        safetyChecklist: {
-          type: Type.ARRAY,
-          items: { type: Type.STRING },
-        },
-        diy: {
+    const response = await ai.models.generateContent({
+      model: 'gemini-2.5-flash',
+      contents: contents,
+      config: {
+        systemInstruction: systemPrompt,
+        responseMimeType: 'application/json',
+        responseSchema: {
           type: Type.OBJECT,
           properties: {
-            feasible: { type: Type.BOOLEAN },
-            estimatedMaterialCost: { type: Type.STRING },
-            estimatedContractorCost: { type: Type.STRING },
-            estimatedActiveTime: { type: Type.STRING },
-            dryingOrTotalTime: { type: Type.STRING },
-            tools: { type: Type.ARRAY, items: { type: Type.STRING } },
-            materials: {
+            isRelevant: { type: Type.BOOLEAN },
+            rejectionMessage: { type: Type.STRING },
+            title: { type: Type.STRING },
+            category: { type: Type.STRING },
+            riskLevel: { type: Type.STRING, enum: ['low', 'medium', 'high'] },
+            riskReason: { type: Type.STRING },
+            safetyChecklist: {
               type: Type.ARRAY,
-              items: {
-                type: Type.OBJECT,
-                properties: {
-                  item: { type: Type.STRING },
-                  approxPrice: { type: Type.STRING },
+              items: { type: Type.STRING },
+            },
+            diy: {
+              type: Type.OBJECT,
+              properties: {
+                feasible: { type: Type.BOOLEAN },
+                estimatedMaterialCost: { type: Type.STRING },
+                estimatedContractorCost: { type: Type.STRING },
+                estimatedActiveTime: { type: Type.STRING },
+                dryingOrTotalTime: { type: Type.STRING },
+                tools: { type: Type.ARRAY, items: { type: Type.STRING } },
+                materials: {
+                  type: Type.ARRAY,
+                  items: {
+                    type: Type.OBJECT,
+                    properties: {
+                      item: { type: Type.STRING },
+                      approxPrice: { type: Type.STRING },
+                    },
+                    required: ['item', 'approxPrice'],
+                  },
                 },
-                required: ['item', 'approxPrice'],
+                steps: { type: Type.ARRAY, items: { type: Type.STRING } },
               },
             },
-            steps: { type: Type.ARRAY, items: { type: Type.STRING } },
+            neighborSummary: { type: Type.STRING },
+            contractorSummary: { type: Type.STRING },
           },
+          required: ['isRelevant'],
         },
-        neighborSummary: { type: Type.STRING },
-        contractorSummary: { type: Type.STRING },
       },
-      required: ['isRelevant'],
-    };
+    });
 
-    const modelsToTry = ['gemini-2.5-flash', 'gemini-2.5-flash-lite'];
-    let responseText = '';
-    let lastError: any = null;
-
-    for (const modelName of modelsToTry) {
-      try {
-        const response = await ai.models.generateContent({
-          model: modelName,
-          contents: contents,
-          config: {
-            systemInstruction: systemPrompt,
-            responseMimeType: 'application/json',
-            responseSchema: responseSchema,
-          },
-        });
-        responseText = response.text || '';
-        if (responseText) break;
-      } catch (err: any) {
-        lastError = err;
-        console.warn(`Model ${modelName} napaka:`, err?.message);
-      }
-    }
-
+    const responseText = response.text || '';
     if (!responseText) {
-      throw lastError || new Error('Model ni vrnil odgovora.');
+      throw new Error('Model ni vrnil odgovora.');
     }
 
     const resultJson = JSON.parse(responseText);

@@ -64,7 +64,7 @@ export async function POST(req: Request) {
     contents.push(`Opis težave/projekta: ${description || 'Glej priloženo sliko.'}`);
 
     const response = await ai.models.generateContent({
-      model: 'gemini-2.5-flash',
+      model: 'gemini-3.5-flash-lite',
       contents: contents,
       config: {
         systemInstruction: systemPrompt,

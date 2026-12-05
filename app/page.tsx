@@ -6,7 +6,7 @@ import {
   Camera, Sparkles, Wrench, HeartHandshake, HardHat,
   MapPin, ShieldAlert, CheckCircle2, Star, User, LogOut,
   Clock, X, Loader2, Bell, Users, CheckCheck, FileText,
-  Settings, ChevronDown, Filter, CheckCircle, AlertTriangle
+  Settings, ChevronDown, Filter, CheckCircle, AlertTriangle, Trash2
 } from 'lucide-react';
 
 const SLOVENIAN_CITIES = [
@@ -585,6 +585,24 @@ export default function KdoZnaApp() {
     }
   }
 
+  // Brisanje oddanega povpraševanja
+  async function handleDeleteRequest(reqId: string) {
+    if (!confirm('Ali ste prepričani, da želite trajno izbrisati to povpraševanje in vse prejete ponudbe?')) {
+      return;
+    }
+    try {
+      const { error } = await supabase
+        .from('requests')
+        .delete()
+        .eq('id', reqId);
+
+      if (error) throw error;
+      await fetchAllData();
+    } catch (err: any) {
+      alert('Napaka pri brisanju povpraševanja: ' + err.message);
+    }
+  }
+
   // Oddaja ponudbe
   async function handleSubmitOffer(req: RequestItem) {
     if (!currentUser) return;
@@ -621,6 +639,24 @@ export default function KdoZnaApp() {
       alert('Napaka pri oddaji ponudbe: ' + err.message);
     } finally {
       setSubmittingOffer(false);
+    }
+  }
+
+  // Brisanje / umik oddane ponudbe
+  async function handleDeleteOffer(offerId: string) {
+    if (!confirm('Ali želite umakniti in izbrisati svojo oddano ponudbo?')) {
+      return;
+    }
+    try {
+      const { error } = await supabase
+        .from('offers')
+        .delete()
+        .eq('id', offerId);
+
+      if (error) throw error;
+      await fetchAllData();
+    } catch (err: any) {
+      alert('Napaka pri brisanju ponudbe: ' + err.message);
     }
   }
 
@@ -1361,7 +1397,7 @@ export default function KdoZnaApp() {
           </div>
         )}
 
-        {/* 2. ZAVIHEK: MOJA POVPRAŠEVANJA */}
+        {/* 2. ZAVIHEK: MOJA POVPRAŠEVANJA (Z MOŽNOSTJO BRISANJA) */}
         {activeTab === 'my_requests' && currentUser && (
           <div className="space-y-4">
             <h1 className="text-xl font-bold">Moja povpraševanja</h1>
@@ -1388,7 +1424,7 @@ export default function KdoZnaApp() {
                   return (
                     <div key={req.id} className="bg-white rounded-2xl border border-zinc-200 p-5 space-y-4">
                       <div className="flex items-start justify-between gap-3">
-                        <div>
+                        <div className="flex-1 min-w-0">
                           <div className="flex flex-wrap items-center gap-2 text-xs text-zinc-500">
                             <span className="font-medium text-[#235d39]">{req.category}</span>
                             <span>•</span>
@@ -1403,9 +1439,20 @@ export default function KdoZnaApp() {
                           <h2 className="text-lg font-bold mt-1">{req.title}</h2>
                           <p className="text-sm text-zinc-600 mt-1 whitespace-pre-line">{req.description}</p>
                         </div>
-                        {req.image_url && (
-                          <img src={req.image_url} alt={req.title} className="w-20 h-20 rounded-xl object-cover border border-zinc-200 shrink-0" />
-                        )}
+
+                        <div className="flex items-start gap-2 shrink-0">
+                          {req.image_url && (
+                            <img src={req.image_url} alt={req.title} className="w-20 h-20 rounded-xl object-cover border border-zinc-200" />
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteRequest(req.id)}
+                            className="p-2 rounded-xl text-zinc-400 hover:text-red-600 hover:bg-red-50 transition"
+                            title="Izbriši povpraševanje"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
                       </div>
 
                       <div className="pt-3 border-t border-zinc-100 space-y-3">
@@ -1501,7 +1548,7 @@ export default function KdoZnaApp() {
           </div>
         )}
 
-        {/* 3. ZAVIHEK: MEDSOSEDSKA POMOČ */}
+        {/* 3. ZAVIHEK: MEDSOSEDSKA POMOČ (Z MOŽNOSTJO BRISANJA PONUDBE) */}
         {activeTab === 'neighbor_feed' && currentUser?.role === 'user' && (
           <div className="space-y-4">
             <div>
@@ -1552,13 +1599,26 @@ export default function KdoZnaApp() {
 
                     {myOffer ? (
                       <div className="p-3 rounded-xl bg-[#235d39]/5 border border-[#235d39]/30 text-sm space-y-2">
-                        <div className="font-medium text-[#235d39]">
-                          {myOffer.status === 'accepted'
-                            ? req.status === 'completed'
-                              ? '✓ Projekt je zaključen!'
-                              : '🎉 Naročnik vas je izbral za pomoč!'
-                            : '✓ Vaša ponudba za pomoč je oddana.'}
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-medium text-[#235d39]">
+                            {myOffer.status === 'accepted'
+                              ? req.status === 'completed'
+                                ? '✓ Projekt je zaključen!'
+                                : '🎉 Naročnik vas je izbral za pomoč!'
+                              : '✓ Vaša ponudba za pomoč je oddana.'}
+                          </span>
+
+                          {myOffer.status === 'pending' && (
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteOffer(myOffer.id)}
+                              className="inline-flex items-center gap-1 text-xs font-medium text-red-600 hover:text-red-700 hover:underline"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" /> Umakni ponudbo
+                            </button>
+                          )}
                         </div>
+
                         {myOffer.status === 'accepted' && req.author && (
                           <div className="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-[#235d39]/20">
                             <span className="text-xs text-zinc-700">
@@ -1640,7 +1700,7 @@ export default function KdoZnaApp() {
           </div>
         )}
 
-        {/* 4. ZAVIHEK: POVPRAŠEVANJA ZA MOJSTRE */}
+        {/* 4. ZAVIHEK: POVPRAŠEVANJA ZA MOJSTRE (Z MOŽNOSTJO BRISANJA PONUDBE) */}
         {activeTab === 'contractor_feed' && currentUser?.role === 'contractor' && (
           <div className="space-y-4">
             <div>
@@ -1697,13 +1757,26 @@ export default function KdoZnaApp() {
 
                     {myOffer ? (
                       <div className="p-3 rounded-xl bg-zinc-50 border border-zinc-200 text-sm space-y-2">
-                        <div className="font-medium">
-                          {myOffer.status === 'accepted'
-                            ? req.status === 'completed'
-                              ? `✓ Projekt zaključen (${myOffer.price} €)`
-                              : `🎉 Stranka vas je izbrala! (${myOffer.price} €)`
-                            : `✓ Oddana ponudba: ${myOffer.price} € (${myOffer.availability})`}
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-medium">
+                            {myOffer.status === 'accepted'
+                              ? req.status === 'completed'
+                                ? `✓ Projekt zaključen (${myOffer.price} €)`
+                                : `🎉 Stranka vas je izbrala! (${myOffer.price} €)`
+                              : `✓ Oddana ponudba: ${myOffer.price} € (${myOffer.availability})`}
+                          </span>
+
+                          {myOffer.status === 'pending' && (
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteOffer(myOffer.id)}
+                              className="inline-flex items-center gap-1 text-xs font-medium text-red-600 hover:text-red-700 hover:underline"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" /> Umakni ponudbo
+                            </button>
+                          )}
                         </div>
+
                         {myOffer.status === 'accepted' && req.author && (
                           <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-zinc-200">
                             <span className="text-xs text-zinc-700">

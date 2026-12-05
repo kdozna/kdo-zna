@@ -111,7 +111,7 @@ interface NotificationItem {
   created_at: string;
 }
 
-export default function PopraviSiApp() {
+export default function KdoZnaApp() {
   // Avtentikacija in profili
   const [currentUser, setCurrentUser] = useState<Profile | null>(null);
   const [allProfiles, setAllProfiles] = useState<Record<string, Profile>>({});
@@ -139,7 +139,7 @@ export default function PopraviSiApp() {
   const [regName, setRegName] = useState('');
   const [regCompany, setRegCompany] = useState('');
   const [regTaxId, setRegTaxId] = useState('');
-  const [regCity, setRegCity] = useState('Slovenska Bistrica');
+  const [regCity, setRegCity] = useState('Oplotnica');
   const [regPhone, setRegPhone] = useState('');
   const [regAgreed, setRegAgreed] = useState(false);
   const [authError, setAuthError] = useState('');
@@ -147,7 +147,7 @@ export default function PopraviSiApp() {
 
   // Vnos nove težave in AI diagnostika
   const [description, setDescription] = useState('');
-  const [city, setCity] = useState('Slovenska Bistrica');
+  const [city, setCity] = useState('Oplotnica');
   const [imageFile, setImageFile] = useState<File | null>(null);
   const [imagePreview, setImagePreview] = useState<string | null>(null);
   const [analyzing, setAnalyzing] = useState(false);
@@ -395,7 +395,7 @@ export default function PopraviSiApp() {
             tax_id: regRole === 'contractor' ? regTaxId : null,
             city: regCity,
             phone: regPhone,
-            bio: regRole === 'contractor' ? `Registriran izvajalec storitev (${regCompany}).` : 'Član skupnosti Popravi.si.',
+            bio: regRole === 'contractor' ? `Registriran izvajalec storitev (${regCompany}).` : 'Član skupnosti kdo zna?.',
             skills: [],
             available_for_neighbor_help: regRole === 'user',
             is_verified: regRole === 'contractor',
@@ -406,7 +406,7 @@ export default function PopraviSiApp() {
 
           await createNotification(
             data.user.id,
-            'Dobrodošli na Popravi.si!',
+            'Dobrodošli na kdo zna?!',
             'Vaš profil je uspešno ustvarjen. Zdaj lahko objavite težavo ali pomagate drugim.',
             regRole === 'contractor' ? 'contractor_feed' : 'new'
           );
@@ -441,12 +441,12 @@ export default function PopraviSiApp() {
     reader.readAsDataURL(file);
   }
 
-  // Klic hitrega Gemini AI API-ja (1 brezplačna analiza za gosta + vratar + 3 stopnje tveganja)
+  // Klic Gemini AI API-ja
   async function handleAnalyzeWithAI() {
     if (!description.trim() && !imagePreview) return;
 
     if (!currentUser) {
-      const guestUsed = localStorage.getItem('popravi_guest_ai_used');
+      const guestUsed = localStorage.getItem('kdozna_guest_ai_used');
       if (guestUsed === 'true') {
         setAuthMode('register');
         setShowAuthModal(true);
@@ -480,13 +480,13 @@ export default function PopraviSiApp() {
       }
 
       if (!currentUser) {
-        localStorage.setItem('popravi_guest_ai_used', 'true');
+        localStorage.setItem('kdozna_guest_ai_used', 'true');
       }
 
       if (data.isRelevant === false) {
         setRejectionWarning(
           data.rejectionMessage ||
-            'Popravi.si je specializiran izključno za popravila doma, opravila v okolici in pomoč mojstrov. Vnesite opis težave ali projekta.'
+            'Platforma kdo zna? je specializirana izključno za popravila doma, opravila v okolici in pomoč mojstrov. Vnesite opis težave ali projekta.'
         );
         return;
       }
@@ -768,7 +768,7 @@ export default function PopraviSiApp() {
       >
         <span>{displayName}</span>
         {profile.is_verified && (
-          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+          <CheckCircle2 className="w-3.5 h-3.5 text-[#235d39] shrink-0" />
         )}
         <span className="inline-flex items-center gap-0.5 text-xs font-normal text-amber-600 bg-amber-50 px-1.5 py-0.5 rounded-full">
           <Star className="w-3 h-3 fill-amber-500 text-amber-500" />
@@ -802,7 +802,7 @@ export default function PopraviSiApp() {
               <button
                 type="button"
                 onClick={() => setCityFilter(currentUser.city)}
-                className="text-xs font-medium px-2.5 py-1.5 rounded-lg bg-emerald-50 text-emerald-700 hover:bg-emerald-100 transition"
+                className="text-xs font-medium px-2.5 py-1.5 rounded-lg bg-[#235d39]/10 text-[#235d39] hover:bg-[#235d39]/20 transition"
               >
                 Samo moj kraj ({currentUser.city})
               </button>
@@ -827,31 +827,33 @@ export default function PopraviSiApp() {
   if (loadingAuth) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-zinc-50 text-zinc-500">
-        <Loader2 className="w-6 h-6 animate-spin mr-2" /> Nalaganje Popravi.si...
+        <Loader2 className="w-6 h-6 animate-spin mr-2 text-[#235d39]" /> Nalaganje kdo zna?...
       </div>
     );
   }
 
   return (
     <div className="min-h-screen bg-zinc-50 text-zinc-900 font-sans">
-      {/* ZGORNJA NAVIGACIJA */}
-      <header className="sticky top-0 z-30 bg-white/90 backdrop-blur border-b border-zinc-200">
-        <div className="max-w-3xl mx-auto px-4 h-14 flex items-center justify-between">
+      {/* ZGORNJA NAVIGACIJA Z NOVIM SVG LOGOTIPOM */}
+      <header className="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-zinc-200">
+        <div className="max-w-3xl mx-auto px-4 h-16 flex items-center justify-between">
           <button
             onClick={() => setActiveTab(currentUser?.role === 'contractor' ? 'contractor_feed' : 'new')}
-            className="flex items-center gap-2 font-bold text-lg tracking-tight"
+            className="flex items-center focus:outline-none hover:opacity-90 transition"
+            title="Domov"
           >
-            <div className="w-7 h-7 rounded-lg bg-zinc-900 text-white flex items-center justify-center">
-              <Wrench className="w-4 h-4" />
-            </div>
-            <span>Popravi<span className="text-emerald-600">.si</span></span>
+            <img
+              src="/kdozna.svg"
+              alt="kdo zna?"
+              className="h-9 w-auto object-contain"
+            />
           </button>
 
           <nav className="flex items-center gap-2 text-sm">
             {!currentUser ? (
               <button
                 onClick={() => { setAuthMode('login'); setShowAuthModal(true); }}
-                className="px-3.5 py-1.5 rounded-lg bg-zinc-900 text-white font-medium hover:bg-zinc-800 transition"
+                className="px-4 py-2 rounded-xl bg-[#235d39] text-white font-medium hover:bg-[#1b482c] transition"
               >
                 Prijava / Registracija
               </button>
@@ -860,9 +862,9 @@ export default function PopraviSiApp() {
                 {currentUser.role === 'user' && (
                   <button
                     onClick={() => setActiveTab('new')}
-                    className={`px-3 py-1.5 rounded-xl font-medium transition ${
+                    className={`px-3.5 py-2 rounded-xl font-medium transition ${
                       activeTab === 'new'
-                        ? 'bg-zinc-900 text-white'
+                        ? 'bg-[#235d39] text-white'
                         : 'bg-zinc-100 text-zinc-900 hover:bg-zinc-200'
                     }`}
                   >
@@ -900,7 +902,7 @@ export default function PopraviSiApp() {
                         {unreadCount > 0 && (
                           <button
                             onClick={handleMarkAllRead}
-                            className="inline-flex items-center gap-1 text-xs font-medium text-emerald-600 hover:text-emerald-700"
+                            className="inline-flex items-center gap-1 text-xs font-medium text-[#235d39] hover:text-[#1b482c]"
                           >
                             <CheckCheck className="w-3.5 h-3.5" /> Označi prebrano
                           </button>
@@ -918,12 +920,12 @@ export default function PopraviSiApp() {
                               key={notif.id}
                               onClick={() => handleMarkNotificationRead(notif)}
                               className={`w-full text-left px-4 py-3 hover:bg-zinc-50 transition flex items-start gap-2.5 ${
-                                !notif.is_read ? 'bg-emerald-50/40' : ''
+                                !notif.is_read ? 'bg-[#235d39]/5' : ''
                               }`}
                             >
                               <span
                                 className={`w-2 h-2 rounded-full mt-1.5 shrink-0 ${
-                                  !notif.is_read ? 'bg-emerald-600' : 'bg-transparent'
+                                  !notif.is_read ? 'bg-[#235d39]' : 'bg-transparent'
                                 }`}
                               />
                               <div className="flex-1 min-w-0">
@@ -980,7 +982,7 @@ export default function PopraviSiApp() {
                           <button
                             onClick={() => { setActiveTab('my_requests'); setShowUserMenu(false); }}
                             className={`w-full px-4 py-2.5 text-left text-sm flex items-center justify-between hover:bg-zinc-50 ${
-                              activeTab === 'my_requests' ? 'font-semibold text-zinc-900 bg-zinc-50' : 'text-zinc-700'
+                              activeTab === 'my_requests' ? 'font-semibold text-[#235d39] bg-[#235d39]/5' : 'text-zinc-700'
                             }`}
                           >
                             <span className="flex items-center gap-2">
@@ -995,10 +997,10 @@ export default function PopraviSiApp() {
                             <button
                               onClick={() => { setActiveTab('neighbor_feed'); setShowUserMenu(false); }}
                               className={`w-full px-4 py-2.5 text-left text-sm flex items-center gap-2 hover:bg-zinc-50 ${
-                                activeTab === 'neighbor_feed' ? 'font-semibold text-emerald-700 bg-emerald-50/50' : 'text-zinc-700'
+                                activeTab === 'neighbor_feed' ? 'font-semibold text-[#235d39] bg-[#235d39]/5' : 'text-zinc-700'
                               }`}
                             >
-                              <HeartHandshake className="w-4 h-4 text-emerald-600" /> Medsosedska pomoč
+                              <HeartHandshake className="w-4 h-4 text-[#235d39]" /> Medsosedska pomoč
                             </button>
                           )}
                         </>
@@ -1008,7 +1010,7 @@ export default function PopraviSiApp() {
                         <button
                           onClick={() => { setActiveTab('contractor_feed'); setShowUserMenu(false); }}
                           className={`w-full px-4 py-2.5 text-left text-sm flex items-center gap-2 hover:bg-zinc-50 ${
-                            activeTab === 'contractor_feed' ? 'font-semibold text-zinc-900 bg-zinc-50' : 'text-zinc-700'
+                            activeTab === 'contractor_feed' ? 'font-semibold text-[#235d39] bg-[#235d39]/5' : 'text-zinc-700'
                           }`}
                         >
                           <HardHat className="w-4 h-4 text-amber-600" /> Povpraševanja strank
@@ -1018,7 +1020,7 @@ export default function PopraviSiApp() {
                       <button
                         onClick={() => { setActiveTab('profile'); setShowUserMenu(false); }}
                         className={`w-full px-4 py-2.5 text-left text-sm flex items-center gap-2 hover:bg-zinc-50 ${
-                          activeTab === 'profile' ? 'font-semibold text-zinc-900 bg-zinc-50' : 'text-zinc-700'
+                          activeTab === 'profile' ? 'font-semibold text-[#235d39] bg-[#235d39]/5' : 'text-zinc-700'
                         }`}
                       >
                         <Settings className="w-4 h-4 text-zinc-400" /> Moj račun
@@ -1049,7 +1051,7 @@ export default function PopraviSiApp() {
             <div>
               <h1 className="text-2xl font-bold tracking-tight">Kaj je treba popraviti ali urediti?</h1>
               <p className="text-sm text-zinc-500 mt-1">
-                Opišite težavo (čim bolj podrobno) ali priložite sliko. AI bo ocenil material, stroške, čas in korake ali vas povezal s sosedi in mojstri.
+                Opišite težavo ali priložite fotografijo. AI bo ocenil material, stroške, čas in korake ali vas povezal s sosedi in mojstri.
               </p>
             </div>
 
@@ -1094,7 +1096,7 @@ export default function PopraviSiApp() {
                   </button>
 
                   <div className="inline-flex items-center gap-1 px-2.5 py-2 rounded-xl border border-zinc-200 text-sm text-zinc-700">
-                    <MapPin className="w-4 h-4 text-zinc-400" />
+                    <MapPin className="w-4 h-4 text-[#235d39]" />
                     <select
                       value={city}
                       onChange={(e) => setCity(e.target.value)}
@@ -1110,18 +1112,18 @@ export default function PopraviSiApp() {
                 <button
                   onClick={handleAnalyzeWithAI}
                   disabled={analyzing || (!description.trim() && !imagePreview)}
-                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-zinc-900 text-white text-sm font-medium hover:bg-zinc-800 disabled:opacity-40 transition"
+                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#235d39] text-white text-sm font-medium hover:bg-[#1b482c] disabled:opacity-40 transition"
                 >
                   {analyzing ? (
                     <><Loader2 className="w-4 h-4 animate-spin" /> AI analizira...</>
                   ) : (
-                    <><Sparkles className="w-4 h-4 text-emerald-400" /> Analiziraj z AI</>
+                    <><Sparkles className="w-4 h-4 text-emerald-200" /> Analiziraj z AI</>
                   )}
                 </button>
               </div>
             </div>
 
-            {/* OPOZORILO VRATARJA (NEPRIMEREN PROMPT) */}
+            {/* OPOZORILO VRATARJA */}
             {rejectionWarning && (
               <div className="p-4 rounded-2xl bg-red-50 border border-red-200 flex items-start gap-3 text-sm text-red-900">
                 <AlertTriangle className="w-5 h-5 text-red-600 shrink-0 mt-0.5" />
@@ -1136,10 +1138,9 @@ export default function PopraviSiApp() {
             {aiResult && aiResult.diy && (
               <div className="space-y-4">
                 <div className="bg-white rounded-2xl border border-zinc-200 p-5 space-y-5">
-                  {/* GLAVA REZULTATA */}
                   <div className="flex items-start justify-between gap-4">
                     <div>
-                      <span className="text-xs font-semibold uppercase tracking-wider text-emerald-600">
+                      <span className="text-xs font-semibold uppercase tracking-wider text-[#235d39]">
                         {aiResult.category}
                       </span>
                       <h2 className="text-xl font-bold mt-0.5">{aiResult.title}</h2>
@@ -1150,7 +1151,7 @@ export default function PopraviSiApp() {
                           ? 'bg-red-100 text-red-800'
                           : aiResult.riskLevel === 'medium'
                           ? 'bg-amber-100 text-amber-800'
-                          : 'bg-emerald-50 text-emerald-700'
+                          : 'bg-[#235d39]/10 text-[#235d39]'
                       }`}
                     >
                       {aiResult.riskLevel === 'high'
@@ -1161,7 +1162,7 @@ export default function PopraviSiApp() {
                     </span>
                   </div>
 
-                  {/* VARNOSTNE VAROVALKE (MEDIUM IN HIGH) */}
+                  {/* VARNOSTNE VAROVALKE */}
                   {(aiResult.riskLevel === 'high' || aiResult.riskLevel === 'medium') && (
                     <div
                       className={`p-4 rounded-xl border space-y-2 text-sm ${
@@ -1218,7 +1219,7 @@ export default function PopraviSiApp() {
                     <button
                       onClick={() => setSelectedPath('diy')}
                       className={`p-3.5 rounded-xl border text-left transition ${
-                        selectedPath === 'diy' ? 'border-zinc-900 bg-zinc-50 ring-1 ring-zinc-900' : 'border-zinc-200 hover:border-zinc-300'
+                        selectedPath === 'diy' ? 'border-[#235d39] bg-[#235d39]/5 ring-1 ring-[#235d39]' : 'border-zinc-200 hover:border-zinc-300'
                       }`}
                     >
                       <Wrench className="w-5 h-5 text-zinc-700 mb-1.5" />
@@ -1235,11 +1236,11 @@ export default function PopraviSiApp() {
                         aiResult.riskLevel === 'high'
                           ? 'opacity-40 cursor-not-allowed bg-zinc-50 border-zinc-200'
                           : selectedPath === 'neighbor'
-                          ? 'border-emerald-600 bg-emerald-50/50 ring-1 ring-emerald-600'
+                          ? 'border-[#235d39] bg-[#235d39]/5 ring-1 ring-[#235d39]'
                           : 'border-zinc-200 hover:border-zinc-300'
                       }`}
                     >
-                      <HeartHandshake className="w-5 h-5 text-emerald-600 mb-1.5" />
+                      <HeartHandshake className="w-5 h-5 text-[#235d39] mb-1.5" />
                       <div className="font-semibold text-sm">Samo sosedje</div>
                       <div className="text-xs text-zinc-500 mt-0.5">
                         {aiResult.riskLevel === 'high' ? 'Zaklenjeno zaradi varnosti' : 'Brezplačna pomoč'}
@@ -1249,7 +1250,7 @@ export default function PopraviSiApp() {
                     <button
                       onClick={() => setSelectedPath('contractor')}
                       className={`p-3.5 rounded-xl border text-left transition ${
-                        selectedPath === 'contractor' ? 'border-zinc-900 bg-zinc-50 ring-1 ring-zinc-900' : 'border-zinc-200 hover:border-zinc-300'
+                        selectedPath === 'contractor' ? 'border-[#235d39] bg-[#235d39]/5 ring-1 ring-[#235d39]' : 'border-zinc-200 hover:border-zinc-300'
                       }`}
                     >
                       <HardHat className="w-5 h-5 text-amber-600 mb-1.5" />
@@ -1264,11 +1265,11 @@ export default function PopraviSiApp() {
                         aiResult.riskLevel === 'high'
                           ? 'opacity-40 cursor-not-allowed bg-zinc-50 border-zinc-200'
                           : selectedPath === 'both'
-                          ? 'border-indigo-600 bg-indigo-50/50 ring-1 ring-indigo-600'
+                          ? 'border-[#235d39] bg-[#235d39]/5 ring-1 ring-[#235d39]'
                           : 'border-zinc-200 hover:border-zinc-300'
                       }`}
                     >
-                      <Users className="w-5 h-5 text-indigo-600 mb-1.5" />
+                      <Users className="w-5 h-5 text-[#235d39] mb-1.5" />
                       <div className="font-semibold text-sm">Sosedje + Mojstri</div>
                       <div className="text-xs text-zinc-500 mt-0.5">
                         {aiResult.riskLevel === 'high' ? 'Zaklenjeno zaradi varnosti' : 'Objavi obojim hkrati'}
@@ -1317,7 +1318,7 @@ export default function PopraviSiApp() {
                       <button
                         onClick={() => handlePublishRequest('neighbor')}
                         disabled={publishing}
-                        className="w-full py-2.5 rounded-xl bg-emerald-600 text-white font-medium text-sm hover:bg-emerald-700 transition"
+                        className="w-full py-2.5 rounded-xl bg-[#235d39] text-white font-medium text-sm hover:bg-[#1b482c] transition"
                       >
                         {publishing ? 'Objavljam...' : currentUser ? 'Objavi prošnjo za sosedsko pomoč' : 'Prijavi se in objavi prošnjo'}
                       </button>
@@ -1332,7 +1333,7 @@ export default function PopraviSiApp() {
                       <button
                         onClick={() => handlePublishRequest('contractor')}
                         disabled={publishing}
-                        className="w-full py-2.5 rounded-xl bg-zinc-900 text-white font-medium text-sm hover:bg-zinc-800 transition"
+                        className="w-full py-2.5 rounded-xl bg-[#235d39] text-white font-medium text-sm hover:bg-[#1b482c] transition"
                       >
                         {publishing ? 'Pošiljam...' : currentUser ? 'Pošlji povpraševanje mojstrom' : 'Prijavi se in pošlji povpraševanje'}
                       </button>
@@ -1341,14 +1342,14 @@ export default function PopraviSiApp() {
 
                   {selectedPath === 'both' && (
                     <div className="pt-4 border-t border-zinc-100 space-y-3">
-                      <div className="p-3 rounded-xl bg-indigo-50/70 text-xs text-indigo-900 space-y-1">
+                      <div className="p-3 rounded-xl bg-[#235d39]/5 text-xs text-zinc-800 space-y-1 border border-[#235d39]/20">
                         <div><strong>Za sosede:</strong> {aiResult.neighborSummary}</div>
                         <div><strong>Za mojstre:</strong> {aiResult.contractorSummary}</div>
                       </div>
                       <button
                         onClick={() => handlePublishRequest('both')}
                         disabled={publishing}
-                        className="w-full py-2.5 rounded-xl bg-indigo-600 text-white font-medium text-sm hover:bg-indigo-700 transition"
+                        className="w-full py-2.5 rounded-xl bg-[#235d39] text-white font-medium text-sm hover:bg-[#1b482c] transition"
                       >
                         {publishing ? 'Objavljam...' : currentUser ? 'Objavi hkrati sosedom in mojstrom' : 'Prijavi se in objavi obojim'}
                       </button>
@@ -1389,15 +1390,15 @@ export default function PopraviSiApp() {
                       <div className="flex items-start justify-between gap-3">
                         <div>
                           <div className="flex flex-wrap items-center gap-2 text-xs text-zinc-500">
-                            <span className="font-medium text-emerald-600">{req.category}</span>
+                            <span className="font-medium text-[#235d39]">{req.category}</span>
                             <span>•</span>
                             <span>{req.city}</span>
                             <span>•</span>
-                            <span className="font-medium text-indigo-600">{serviceLabel}</span>
+                            <span className="font-medium text-[#235d39]">{serviceLabel}</span>
                             <span>•</span>
                             {req.status === 'open' && <span className="px-2 py-0.5 rounded-full bg-zinc-100 text-zinc-700 font-medium">Odprto</span>}
                             {req.status === 'assigned' && <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 font-medium">V izvajanju</span>}
-                            {req.status === 'completed' && <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-medium">Zaključeno ✓</span>}
+                            {req.status === 'completed' && <span className="px-2 py-0.5 rounded-full bg-[#235d39]/15 text-[#235d39] font-medium">Zaključeno ✓</span>}
                           </div>
                           <h2 className="text-lg font-bold mt-1">{req.title}</h2>
                           <p className="text-sm text-zinc-600 mt-1 whitespace-pre-line">{req.description}</p>
@@ -1420,7 +1421,7 @@ export default function PopraviSiApp() {
                               key={offer.id}
                               className={`p-3.5 rounded-xl border text-sm space-y-2 ${
                                 offer.status === 'accepted'
-                                  ? 'border-emerald-500 bg-emerald-50/40'
+                                  ? 'border-[#235d39] bg-[#235d39]/5'
                                   : 'border-zinc-200 bg-zinc-50/50'
                               }`}
                             >
@@ -1429,7 +1430,7 @@ export default function PopraviSiApp() {
                                 {offer.offer_type === 'contractor' ? (
                                   <span className="font-bold text-base">{offer.price} €</span>
                                 ) : (
-                                  <span className="text-xs font-medium text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded-full">
+                                  <span className="text-xs font-medium text-[#235d39] bg-[#235d39]/10 px-2 py-0.5 rounded-full">
                                     Brezplačna pomoč
                                   </span>
                                 )}
@@ -1443,19 +1444,19 @@ export default function PopraviSiApp() {
                                 {req.status === 'open' && (
                                   <button
                                     onClick={() => handleSelectOffer(req, offer)}
-                                    className="px-3 py-1.5 rounded-lg bg-zinc-900 text-white text-xs font-medium hover:bg-zinc-800"
+                                    className="px-3 py-1.5 rounded-lg bg-[#235d39] text-white text-xs font-medium hover:bg-[#1b482c]"
                                   >
                                     Izberi tega ponudnika
                                   </button>
                                 )}
 
                                 {offer.status === 'accepted' && (
-                                  <span className="text-xs font-semibold text-emerald-700">✓ Izbran ponudnik</span>
+                                  <span className="text-xs font-semibold text-[#235d39]">✓ Izbran ponudnik</span>
                                 )}
                               </div>
 
                               {offer.status === 'accepted' && offer.provider && (
-                                <div className="mt-2 pt-2.5 border-t border-emerald-200/70 flex flex-wrap items-center justify-between gap-2">
+                                <div className="mt-2 pt-2.5 border-t border-[#235d39]/20 flex flex-wrap items-center justify-between gap-2">
                                   <div className="text-xs text-zinc-700 space-y-0.5">
                                     <div><strong>Kontakt:</strong> {offer.provider.email} {offer.provider.phone ? `• ${offer.provider.phone}` : ''}</div>
                                   </div>
@@ -1463,7 +1464,7 @@ export default function PopraviSiApp() {
                                   {req.status === 'assigned' && (
                                     <button
                                       onClick={() => handleCompleteProject(req, acceptedOffer)}
-                                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-medium hover:bg-emerald-700"
+                                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#235d39] text-white text-xs font-medium hover:bg-[#1b482c]"
                                     >
                                       <CheckCircle className="w-3.5 h-3.5" /> Zaključi projekt
                                     </button>
@@ -1550,8 +1551,8 @@ export default function PopraviSiApp() {
                     </div>
 
                     {myOffer ? (
-                      <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-sm space-y-2">
-                        <div className="font-medium text-emerald-800">
+                      <div className="p-3 rounded-xl bg-[#235d39]/5 border border-[#235d39]/30 text-sm space-y-2">
+                        <div className="font-medium text-[#235d39]">
                           {myOffer.status === 'accepted'
                             ? req.status === 'completed'
                               ? '✓ Projekt je zaključen!'
@@ -1559,7 +1560,7 @@ export default function PopraviSiApp() {
                             : '✓ Vaša ponudba za pomoč je oddana.'}
                         </div>
                         {myOffer.status === 'accepted' && req.author && (
-                          <div className="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-emerald-200">
+                          <div className="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-[#235d39]/20">
                             <span className="text-xs text-zinc-700">
                               Kontakt: {req.author.email} {req.author.phone ? `• ${req.author.phone}` : ''}
                             </span>
@@ -1581,7 +1582,7 @@ export default function PopraviSiApp() {
                                 <span className="text-xs text-zinc-500 font-medium">Ocena oddana ✓</span>
                               )
                             ) : (
-                              <span className="text-[11px] text-emerald-700">
+                              <span className="text-[11px] text-[#235d39]">
                                 Ocenjevanje bo mogoče, ko naročnik zaključi projekt.
                               </span>
                             )}
@@ -1609,7 +1610,7 @@ export default function PopraviSiApp() {
                             <button
                               onClick={() => handleSubmitOffer(req)}
                               disabled={submittingOffer || !offerMessage.trim()}
-                              className="px-4 py-2 rounded-xl bg-emerald-600 text-white text-sm font-medium"
+                              className="px-4 py-2 rounded-xl bg-[#235d39] text-white text-sm font-medium hover:bg-[#1b482c]"
                             >
                               {submittingOffer ? 'Pošiljam...' : 'Potrdi brezplačno pomoč'}
                             </button>
@@ -1624,7 +1625,7 @@ export default function PopraviSiApp() {
                       ) : (
                         <button
                           onClick={() => { setOfferingRequestId(req.id); setOfferMessage(''); }}
-                          className="px-4 py-2 rounded-xl bg-emerald-600 text-white text-sm font-medium hover:bg-emerald-700"
+                          className="px-4 py-2 rounded-xl bg-[#235d39] text-white text-sm font-medium hover:bg-[#1b482c]"
                         >
                           Ponudi brezplačno pomoč
                         </button>
@@ -1675,7 +1676,7 @@ export default function PopraviSiApp() {
                     <div className="flex items-start justify-between gap-3">
                       <div>
                         <div className="flex items-center gap-2 text-xs text-zinc-500 mb-1">
-                          <span className="font-semibold text-amber-700">{req.category}</span>
+                          <span className="font-semibold text-[#235d39]">{req.category}</span>
                           <span>•</span>
                           <span className="font-medium text-zinc-700">{req.city}</span>
                           <span>•</span>
@@ -1763,7 +1764,7 @@ export default function PopraviSiApp() {
                             <button
                               onClick={() => handleSubmitOffer(req)}
                               disabled={submittingOffer || !offerPrice || !offerMessage.trim()}
-                              className="px-4 py-2 rounded-xl bg-zinc-900 text-white text-sm font-medium"
+                              className="px-4 py-2 rounded-xl bg-[#235d39] text-white text-sm font-medium hover:bg-[#1b482c]"
                             >
                               {submittingOffer ? 'Pošiljam...' : 'Pošlji ponudbo stranki'}
                             </button>
@@ -1778,7 +1779,7 @@ export default function PopraviSiApp() {
                       ) : (
                         <button
                           onClick={() => { setOfferingRequestId(req.id); setOfferPrice(''); setOfferMessage(''); }}
-                          className="px-4 py-2 rounded-xl bg-zinc-900 text-white text-sm font-medium hover:bg-zinc-800"
+                          className="px-4 py-2 rounded-xl bg-[#235d39] text-white text-sm font-medium hover:bg-[#1b482c]"
                         >
                           Oddaj ponudbo
                         </button>
@@ -1800,7 +1801,7 @@ export default function PopraviSiApp() {
               <h1 className="text-xl font-bold">Moj račun</h1>
               <button
                 onClick={() => setViewedProfileId(currentUser.id)}
-                className="text-sm text-emerald-600 font-medium hover:underline"
+                className="text-sm text-[#235d39] font-medium hover:underline"
               >
                 Poglej javni profil →
               </button>
@@ -1885,7 +1886,7 @@ export default function PopraviSiApp() {
                     type="checkbox"
                     checked={editNeighborAvailable}
                     onChange={(e) => setEditNeighborAvailable(e.target.checked)}
-                    className="rounded border-zinc-300 text-emerald-600 focus:ring-emerald-500"
+                    className="rounded border-zinc-300 text-[#235d39] focus:ring-[#235d39]"
                   />
                   <span className="text-sm text-zinc-700">Želim pomagati sosedom v bližini (brezplačna sosedska pomoč)</span>
                 </label>
@@ -1894,7 +1895,7 @@ export default function PopraviSiApp() {
               <button
                 type="submit"
                 disabled={savingProfile}
-                className="px-5 py-2.5 rounded-xl bg-zinc-900 text-white text-sm font-medium hover:bg-zinc-800"
+                className="px-5 py-2.5 rounded-xl bg-[#235d39] text-white text-sm font-medium hover:bg-[#1b482c]"
               >
                 {savingProfile ? 'Shranjujem...' : 'Shrani spremembe'}
               </button>
@@ -1909,7 +1910,7 @@ export default function PopraviSiApp() {
           <div className="bg-white rounded-2xl max-w-md w-full p-6 space-y-4 shadow-xl">
             <div className="flex items-center justify-between">
               <h2 className="text-lg font-bold">
-                {authMode === 'login' ? 'Prijava v Popravi.si' : 'Ustvari nov račun'}
+                {authMode === 'login' ? 'Prijava v kdo zna?' : 'Ustvari nov račun'}
               </h2>
               <button onClick={() => setShowAuthModal(false)} className="text-zinc-400 hover:text-zinc-600">
                 <X className="w-5 h-5" />
@@ -1945,10 +1946,10 @@ export default function PopraviSiApp() {
                       type="button"
                       onClick={() => setRegRole('user')}
                       className={`p-3 rounded-xl border text-left text-xs ${
-                        regRole === 'user' ? 'border-zinc-900 bg-zinc-50 font-semibold' : 'border-zinc-200'
+                        regRole === 'user' ? 'border-[#235d39] bg-[#235d39]/5 font-semibold' : 'border-zinc-200'
                       }`}
                     >
-                      <User className="w-4 h-4 mb-1" />
+                      <User className="w-4 h-4 mb-1 text-[#235d39]" />
                       Fizična oseba<br />
                       <span className="font-normal text-zinc-500">Naročnik & Sosed</span>
                     </button>
@@ -1956,7 +1957,7 @@ export default function PopraviSiApp() {
                       type="button"
                       onClick={() => setRegRole('contractor')}
                       className={`p-3 rounded-xl border text-left text-xs ${
-                        regRole === 'contractor' ? 'border-zinc-900 bg-zinc-50 font-semibold' : 'border-zinc-200'
+                        regRole === 'contractor' ? 'border-[#235d39] bg-[#235d39]/5 font-semibold' : 'border-zinc-200'
                       }`}
                     >
                       <HardHat className="w-4 h-4 mb-1 text-amber-600" />
@@ -2040,7 +2041,7 @@ export default function PopraviSiApp() {
                     type="checkbox"
                     checked={regAgreed}
                     onChange={(e) => setRegAgreed(e.target.checked)}
-                    className="mt-0.5 rounded border-zinc-300"
+                    className="mt-0.5 rounded border-zinc-300 text-[#235d39]"
                   />
                   <span>
                     {regRole === 'user'
@@ -2053,7 +2054,7 @@ export default function PopraviSiApp() {
               <button
                 type="submit"
                 disabled={authSubmitting}
-                className="w-full py-2.5 rounded-xl bg-zinc-900 text-white text-sm font-medium hover:bg-zinc-800"
+                className="w-full py-2.5 rounded-xl bg-[#235d39] text-white text-sm font-medium hover:bg-[#1b482c]"
               >
                 {authSubmitting ? 'Prosim počakajte...' : authMode === 'login' ? 'Prijavi se' : 'Dokončaj registracijo'}
               </button>
@@ -2071,7 +2072,7 @@ export default function PopraviSiApp() {
             <div className="bg-white rounded-2xl max-w-lg w-full p-6 space-y-4 shadow-xl max-h-[85vh] overflow-y-auto">
               <div className="flex items-start justify-between">
                 <div>
-                  <span className="text-xs font-semibold uppercase tracking-wider text-emerald-600">
+                  <span className="text-xs font-semibold uppercase tracking-wider text-[#235d39]">
                     {prof.role === 'contractor' ? 'Verificirano podjetje / s.p.' : 'Član skupnosti'}
                   </span>
                   <h2 className="text-xl font-bold mt-0.5">
@@ -2120,7 +2121,7 @@ export default function PopraviSiApp() {
                       {rev.tags && rev.tags.length > 0 && (
                         <div className="flex flex-wrap gap-1">
                           {rev.tags.map((t, i) => (
-                            <span key={i} className="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 text-[11px]">{t}</span>
+                            <span key={i} className="px-2 py-0.5 rounded bg-[#235d39]/10 text-[#235d39] text-[11px]">{t}</span>
                           ))}
                         </div>
                       )}
@@ -2175,7 +2176,7 @@ export default function PopraviSiApp() {
                       setReviewTags(active ? reviewTags.filter((t) => t !== tag) : [...reviewTags, tag])
                     }
                     className={`px-2.5 py-1 rounded-lg text-xs border transition ${
-                      active ? 'bg-emerald-600 text-white border-emerald-600' : 'border-zinc-200 text-zinc-600'
+                      active ? 'bg-[#235d39] text-white border-[#235d39]' : 'border-zinc-200 text-zinc-600'
                     }`}
                   >
                     {tag}
@@ -2196,7 +2197,7 @@ export default function PopraviSiApp() {
             <button
               type="submit"
               disabled={submittingReview}
-              className="w-full py-2.5 rounded-xl bg-zinc-900 text-white text-sm font-medium"
+              className="w-full py-2.5 rounded-xl bg-[#235d39] text-white text-sm font-medium hover:bg-[#1b482c]"
             >
               {submittingReview ? 'Oddajam...' : 'Oddaj oceno'}
             </button>

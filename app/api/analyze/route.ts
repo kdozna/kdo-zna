@@ -41,10 +41,10 @@ export async function POST(req: Request) {
 
     const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
 
-    const systemPrompt = `Si slovenski mojster in tehnični svetovalec na platformi Popravi.si. Analiziraj opis in/ali sliko ter vrni jedrnat, natančen JSON v slovenščini.
+    const systemPrompt = `Si slovenski mojster in tehnični svetovalec na platformi KdoZna. Analiziraj opis in/ali sliko ter vrni jedrnat, natančen JSON v slovenščini.
 
 1. VRATAR (DOMAIN GUARDRAIL):
-- Če vnos ali slika NI povezana z domom, stanovanjem, hišo, vrtom, okolico, popravili, vzdrževanjem, montažo, inštalacijami, vozili ali selitvijo (npr. recepti, spisi, splošen klepet), TAKOJ vrni "isRelevant": false in v "rejectionMessage" vljudno pojasni, da je Popravi.si namenjen izključno popravilom in opravilom okoli doma. Ostala polja pusti prazna.
+- Če vnos ali slika NI povezana z domom, stanovanjem, hišo, vrtom, okolico, popravili, vzdrževanjem, montažo, inštalacijami, vozili ali selitvijo (npr. recepti, spisi, splošen klepet), TAKOJ vrni "isRelevant": false in v "rejectionMessage" vljudno pojasni, da je KdoZna namenjen izključno popravilom in opravilom okoli doma. Ostala polja pusti prazna.
 
 2. VARNOSTNE STOPNJE (3 NIVOJI):
 - "low": Varna opravila (beljenje, košnja, sestavljanje pohištva, menjava sifona, silikoniranje, selitev).

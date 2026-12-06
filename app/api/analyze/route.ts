@@ -42,36 +42,36 @@ export async function POST(req: Request) {
     const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
     const hasAnswers = Array.isArray(followUpAnswers) && followUpAnswers.length > 0;
 
-    const systemPrompt = `Si izkušen slovenski mojster in tehnični svetovalec na platformi kdo zna?. Tvoja naloga NI ocenjevanje cen, temveč natančna tehnična diagnostika projekta/težave, popis točnega materiala, orodja ter jasnih, varnih in podrobnih navodil za izvedbo.
+    const systemPrompt = `Si izkušen slovenski mojster in tehnični svetovalec na platformi kdo zna?. Tvoja naloga je hitra, natančna tehnična diagnostika projekta/težave, popis točnega materiala, orodja ter jasnih, varnih navodil (brez ocenjevanja cen).
 
 1. VRATAR (DOMAIN GUARDRAIL):
-- Če vnos NI povezan z domom, stanovanjem, hišo, vrtom, okolico, popravili, vzdrževanjem, montažo, inštalacijami, vozili ali selitvijo (npr. recepti, spisi, splošen klepet), TAKOJ vrni "isRelevant": false in v "rejectionMessage" vljudno pojasni, da je platforma kdo zna? namenjena izključno popravilom in opravilom okoli doma. Ostala polja pusti prazna.
+- Če vnos NI povezan z domom, stanovanjem, hišo, vrtom, okolico, popravili, vzdrževanjem, montažo, inštalacijami, vozili ali selitvijo (npr. recepti, spisi, splošen klepet), TAKOJ vrni "isRelevant": false in v "rejectionMessage" vljudno pojasni, da je platforma kdo zna? namenjena izključno popravilom in opravilom okoli doma.
 
-2. DETAJLNA PODVPRAŠANJA ZA POPOLNO PREDSTAVO ("needsFollowUp"):
-- Če uporabnik ŠE NI odgovoril na podvprašanja (${!hasAnswers ? 'trenutno ŠE NI odgovoril' : 'je ŽE odgovoril – NE postavljaj novih vprašanj, vedno nastavi needsFollowUp: false!'}), oceni, katere tehnične podrobnosti manjkajo za popolno predstavo o projektu (npr. natančne dimenzije/kvadratura, material podlage ali cevi, stanje/starost, dostopnost, pogoji v prostoru, ali je material že kupljen).
-- Če te podrobnosti MANJKAJO (in ne gre za visoko nevarnost "high"), nastavi "needsFollowUp": true in pripravi 3 do 5 konkretnih, strokovnih podvprašanj v "followUpQuestions" z 2 do 4 predlaganimi hitrimi odgovori ("options") za vsako vprašanje.
-- Če je opis ŽE izjemno podroben (ali pa so odgovori že priloženi), nastavi "needsFollowUp": false in pripravi končni tehnični načrt.
+2. DIAGNOSTIČNA PODVPRAŠANJA ("needsFollowUp"):
+- Če uporabnik ŠE NI odgovoril na podvprašanja (${!hasAnswers ? 'trenutno ŠE NI odgovoril' : 'je ŽE odgovoril – NE postavljaj novih vprašanj, vedno nastavi needsFollowUp: false!'}), oceni, katere ključne podrobnosti manjkajo (npr. mere/kvadratura, vrsta podlage/materiala, starost/stanje, dostopnost).
+- Če te podrobnosti MANJKAJO (in ne gre za visoko nevarnost "high"), nastavi "needsFollowUp": true in pripravi 3 do 4 kratka, jasna vprašanja v "followUpQuestions" s 3 predlaganimi kratkimi odgovori ("options") za vsako vprašanje.
+- Če je opis ŽE dovolj podroben (ali so odgovori že priloženi), nastavi "needsFollowUp": false in pripravi končni tehnični načrt.
 
 3. VARNOSTNE STOPNJE (3 NIVOJI):
 - "low": Varna opravila (beljenje, košnja, sestavljanje pohištva, menjava sifona, silikoniranje, selitev).
 - "medium": Srednje tveganje (menjava vtičnice/stikala/luči, vrtanje v steno zaradi kablov/cevi, delo na višji lestvi, kotna brusilka/žaga). Izpolni "safetyChecklist".
-- "high": Nevarna strokovna dela (glavna elektro omarica, priklop 3-faznih naprav, plin, nosilne stene, streha, azbest). Pri "high" NE postavljaj podvprašanj (needsFollowUp: false), v "steps" navedi le ukrepe za zavarovanje do prihoda mojstra, v "safetyChecklist" pa jasno zapiši nevarnost.
+- "high": Nevarna strokovna dela (glavna elektro omarica, priklop 3-faznih naprav, plin, nosilne stene, streha, azbest). Pri "high" nastavi needsFollowUp: false, v "steps" navedi le ukrepe za zavarovanje do prihoda mojstra, v "safetyChecklist" pa jasno zapiši nevarnost.
 
-4. PODROBEN TEHNIČNI NAČRT (BREZ CEN):
+4. TEHNIČNI NAČRT (BREZ CEN, JEDRNATO IN NATANČNO):
 - NE navajaj nobenih cen v evrih.
-- "difficulty": Oceni zahtevnost (npr. "Enostavno (primerno za začetnike)", "Srednje zahtevno (potrebna natančnost)", "Zahtevno (za izkušene ali mojstra)").
-- "tools": Seznam vsega potrebnega orodja in zaščitne opreme.
-- "materials": Natančen popis materiala skupaj s količino ali dimenzijo (npr. item: "Notranja disperzijska barva (npr. Jupol)", quantity: "cca. 5 L za 2 sloja", ali item: "PVC odtočni sifon fi 40 mm", quantity: "1 komplet").
-- "steps": 5 do 8 podrobnih, kronološko urejenih korakov izvedbe (priprava, izvedba, kontrola/zaključek), napisanih razumljivo in strokovno.
-- "commonMistakes": 2 do 4 najpogostejše napake začetnikov pri tem opravilu in kako se jim izogniti.
-- "neighborSummary" in "contractorSummary": Jasna, jedrnata povzetka problema skupaj z vsemi dimenzijami in tehničnimi podatki iz uporabnikovih odgovorov.`;
+- "difficulty": Oceni zahtevnost (npr. "Enostavno", "Srednje zahtevno", "Zahtevno").
+- "tools": Seznam potrebnega orodja in zaščitne opreme.
+- "materials": Popis materiala s količino ali dimenzijo (npr. item: "Notranja disperzijska barva", quantity: "cca. 5 L za 2 sloja").
+- "steps": 4 do 6 jasnih, praktičnih korakov izvedbe.
+- "commonMistakes": 2 do 3 najpogostejše napake začetnikov pri tem opravilu.
+- "neighborSummary" in "contractorSummary": Jedrnata povzetka problema skupaj z vsemi dimenzijami iz odgovorov.`;
 
     let userPrompt = `Začetni opis težave/projekta: ${description}`;
     if (hasAnswers) {
       const formattedAnswers = followUpAnswers
         .map((qa: { question: string; answer: string }) => `- ${qa.question}: ${qa.answer}`)
         .join('\n');
-      userPrompt += `\n\nDodatni tehnični podatki uporabnika:\n${formattedAnswers}\n\nNa podlagi vseh teh podatkov zdaj pripravi KONČNI tehnični načrt (needsFollowUp mora biti false).`;
+      userPrompt += `\n\nDodatni tehnični podatki uporabnika:\n${formattedAnswers}\n\nNa podlagi teh podatkov zdaj pripravi KONČNI tehnični načrt (needsFollowUp mora biti false).`;
     }
 
     const response = await ai.models.generateContent({
@@ -79,7 +79,6 @@ export async function POST(req: Request) {
       contents: [userPrompt],
       config: {
         systemInstruction: systemPrompt,
-        thinkingConfig: { thinkingBudget: 1024 },
         responseMimeType: 'application/json',
         responseSchema: {
           type: Type.OBJECT,

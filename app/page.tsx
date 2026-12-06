@@ -6,7 +6,7 @@ import {
   Sparkles, Wrench, HeartHandshake, HardHat,
   MapPin, ShieldAlert, CheckCircle2, Star, User, LogOut,
   Clock, X, Loader2, Bell, Users, CheckCheck, FileText,
-  Settings, ChevronDown, Filter, CheckCircle, AlertTriangle, Trash2, HelpCircle, AlertOctagon
+  Settings, ChevronDown, Filter, CheckCircle, AlertTriangle, Trash2, HelpCircle, AlertOctagon, ArrowLeft, ArrowRight
 } from 'lucide-react';
 
 const SLOVENIAN_CITIES = [
@@ -152,11 +152,12 @@ export default function KdoZnaApp() {
   const [authError, setAuthError] = useState('');
   const [authSubmitting, setAuthSubmitting] = useState(false);
 
-  // Vnos nove težave, podvprašanja in AI diagnostika
+  // Vnos nove težave, zaporedna podvprašanja in AI diagnostika
   const [description, setDescription] = useState('');
   const [city, setCity] = useState('Oplotnica');
   const [analyzing, setAnalyzing] = useState(false);
   const [followUpQuestions, setFollowUpQuestions] = useState<FollowUpQuestion[]>([]);
+  const [currentQuestionIdx, setCurrentQuestionIdx] = useState(0);
   const [userAnswers, setUserAnswers] = useState<Record<number, string>>({});
   const [submittedFollowUp, setSubmittedFollowUp] = useState<{ question: string; answer: string }[]>([]);
   const [aiResult, setAiResult] = useState<AIAnalysis | null>(null);
@@ -453,6 +454,7 @@ export default function KdoZnaApp() {
     setAnalyzing(true);
     setRejectionWarning(null);
     setFollowUpQuestions([]);
+    setCurrentQuestionIdx(0);
     setUserAnswers({});
     setSubmittedFollowUp([]);
     setAiResult(null);
@@ -484,6 +486,7 @@ export default function KdoZnaApp() {
 
       if (data.needsFollowUp && data.followUpQuestions && data.followUpQuestions.length > 0) {
         setFollowUpQuestions(data.followUpQuestions);
+        setCurrentQuestionIdx(0);
       } else {
         if (!currentUser) {
           localStorage.setItem('kdozna_guest_ai_used', 'true');
@@ -498,15 +501,31 @@ export default function KdoZnaApp() {
     }
   }
 
+  // Premik na naslednje vprašanje ali zaključitev po zadnjem vprašanju
+  function handleAnswerStep(answerValue?: string) {
+    const updatedAnswers = { ...userAnswers };
+    if (answerValue !== undefined) {
+      updatedAnswers[currentQuestionIdx] = answerValue;
+      setUserAnswers(updatedAnswers);
+    }
+
+    if (currentQuestionIdx < followUpQuestions.length - 1) {
+      setCurrentQuestionIdx((prev) => prev + 1);
+    } else {
+      handleFollowUpSubmit(false, updatedAnswers);
+    }
+  }
+
   // 2. korak: Pošiljanje odgovorov na podvprašanja in priprava končnega tehničnega načrta
-  async function handleFollowUpSubmit(skipQuestions = false) {
+  async function handleFollowUpSubmit(skipQuestions = false, finalAnswersMap?: Record<number, string>) {
     setAnalyzing(true);
+    const answersSource = finalAnswersMap || userAnswers;
 
     const qaPairs = skipQuestions
       ? [{ question: 'Dodatne podrobnosti', answer: 'Uporabnik nima dodatnih podatkov; pripravi tehnični načrt za standardno izvedbo.' }]
       : followUpQuestions.map((q, idx) => ({
           question: q.question,
-          answer: userAnswers[idx]?.trim() || 'Ni navedeno',
+          answer: answersSource[idx]?.trim() || 'Ni navedeno',
         }));
 
     try {
@@ -530,6 +549,7 @@ export default function KdoZnaApp() {
         setSubmittedFollowUp(qaPairs.filter((qa) => qa.answer !== 'Ni navedeno'));
       }
       setFollowUpQuestions([]);
+      setCurrentQuestionIdx(0);
       setAiResult(data);
       setSelectedPath(data.riskLevel === 'high' ? 'contractor' : 'diy');
     } catch (err) {
@@ -598,6 +618,7 @@ export default function KdoZnaApp() {
 
       setDescription('');
       setFollowUpQuestions([]);
+      setCurrentQuestionIdx(0);
       setUserAnswers({});
       setSubmittedFollowUp([]);
       setAiResult(null);
@@ -1114,7 +1135,7 @@ export default function KdoZnaApp() {
             <div>
               <h1 className="text-2xl font-bold tracking-tight">Kaj je treba popraviti ali urediti?</h1>
               <p className="text-sm text-zinc-500 mt-1">
-                Opišite težavo ali projekt. AI vas bo vprašal za ključne tehnične podrobnosti, nato pa pripravil natančen popis materiala, orodja in korakov ali vas povezal s sosedi in mojstri.
+                Opišite težavo ali projekt. AI vam bo postavil nekaj hitrih vprašanj za natančnejšo sliko, nato pa pripravil popis materiala, orodja in navodila ali vas povezal s sosedi in mojstri.
               </p>
             </div>
 
@@ -1123,7 +1144,7 @@ export default function KdoZnaApp() {
                 rows={3}
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
-                placeholder="Npr.: Pod kuhinjskim koritom kaplja PVC sifon, ali pa: Rad bi pobelil dnevno sobo in predsobo..."
+                placeholder="Npr.: Pod kuhinjskim koritom kaplja PVC sifon, ali pa: Rad bi pobelil dnevno sobo..."
                 className="w-full resize-none border-0 focus:ring-0 text-base placeholder:text-zinc-400 p-0"
               />
 
@@ -1166,88 +1187,132 @@ export default function KdoZnaApp() {
               </div>
             )}
 
-            {/* KORAK 2: DETAJLNA TEHNIČNA PODVPRAŠANJA */}
-            {followUpQuestions.length > 0 && (
-              <div className="bg-white rounded-2xl border-2 border-[#235d39]/40 p-5 space-y-5 shadow-sm">
-                <div className="flex items-start gap-3">
-                  <div className="w-8 h-8 rounded-xl bg-[#235d39]/10 text-[#235d39] flex items-center justify-center shrink-0 mt-0.5">
-                    <HelpCircle className="w-5 h-5" />
-                  </div>
-                  <div>
-                    <h2 className="text-base font-bold text-zinc-900">
-                      Še {followUpQuestions.length} tehnična vprašanja za natančen popis materiala in korakov
-                    </h2>
-                    <p className="text-xs text-zinc-500 mt-0.5">
-                      Izberite predlagan odgovor ali vpišite točne mere/podrobnosti, da pripravimo natančen načrt.
-                    </p>
-                  </div>
-                </div>
+            {/* KORAK 2: ZAPOREDNA PODVPRAŠANJA (ENO ZA DRUGIM) */}
+            {followUpQuestions.length > 0 && (() => {
+              const currentQ = followUpQuestions[currentQuestionIdx];
+              const isLastQuestion = currentQuestionIdx === followUpQuestions.length - 1;
 
-                <div className="space-y-4">
-                  {followUpQuestions.map((q, idx) => (
-                    <div key={idx} className="p-3.5 rounded-xl bg-zinc-50 border border-zinc-200/80 space-y-2.5">
-                      <div className="text-sm font-semibold text-zinc-900">
-                        {idx + 1}. {q.question}
+              return (
+                <div className="bg-white rounded-2xl border-2 border-[#235d39]/40 p-5 space-y-5 shadow-sm">
+                  {/* GLAVA Z NAPREDKOM */}
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2.5">
+                      <div className="w-8 h-8 rounded-xl bg-[#235d39]/10 text-[#235d39] flex items-center justify-center shrink-0">
+                        <HelpCircle className="w-5 h-5" />
                       </div>
-
-                      {q.options && q.options.length > 0 && (
-                        <div className="flex flex-wrap gap-1.5">
-                          {q.options.map((opt, optIdx) => {
-                            const isSelected = userAnswers[idx] === opt;
-                            return (
-                              <button
-                                key={optIdx}
-                                type="button"
-                                onClick={() => setUserAnswers((prev) => ({ ...prev, [idx]: opt }))}
-                                className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition ${
-                                  isSelected
-                                    ? 'bg-[#235d39] text-white border-[#235d39]'
-                                    : 'bg-white text-zinc-700 border-zinc-200 hover:border-[#235d39]/50'
-                                }`}
-                              >
-                                {opt}
-                              </button>
-                            );
-                          })}
+                      <div>
+                        <div className="text-xs font-bold uppercase tracking-wider text-[#235d39]">
+                          Vprašanje {currentQuestionIdx + 1} od {followUpQuestions.length}
                         </div>
-                      )}
+                        <div className="text-[11px] text-zinc-500">
+                          Kliknite odgovor za takojšen premik naprej
+                        </div>
+                      </div>
+                    </div>
 
+                    {/* ČRTICE NAPREDKA */}
+                    <div className="flex items-center gap-1">
+                      {followUpQuestions.map((_, i) => (
+                        <span
+                          key={i}
+                          className={`h-1.5 w-6 rounded-full transition ${
+                            i <= currentQuestionIdx ? 'bg-[#235d39]' : 'bg-zinc-200'
+                          }`}
+                        />
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* TRENUTNO VPRAŠANJE */}
+                  <div className="p-4 rounded-xl bg-zinc-50 border border-zinc-200/80 space-y-3">
+                    <div className="text-base font-bold text-zinc-900">
+                      {currentQ.question}
+                    </div>
+
+                    {currentQ.options && currentQ.options.length > 0 && (
+                      <div className="flex flex-wrap gap-2">
+                        {currentQ.options.map((opt, optIdx) => {
+                          const isSelected = userAnswers[currentQuestionIdx] === opt;
+                          return (
+                            <button
+                              key={optIdx}
+                              type="button"
+                              disabled={analyzing}
+                              onClick={() => handleAnswerStep(opt)}
+                              className={`px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium border transition ${
+                                isSelected
+                                  ? 'bg-[#235d39] text-white border-[#235d39]'
+                                  : 'bg-white text-zinc-800 border-zinc-200 hover:border-[#235d39] hover:bg-[#235d39]/5'
+                              }`}
+                            >
+                              {opt}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+
+                    <div className="pt-1 flex items-center gap-2">
                       <input
                         type="text"
-                        value={userAnswers[idx] || ''}
-                        onChange={(e) => setUserAnswers((prev) => ({ ...prev, [idx]: e.target.value }))}
-                        placeholder="Ali vpišite svoj podatek..."
-                        className="w-full px-3 py-2 rounded-xl border border-zinc-200 bg-white text-xs focus:border-[#235d39] focus:ring-0"
+                        disabled={analyzing}
+                        value={userAnswers[currentQuestionIdx] || ''}
+                        onChange={(e) =>
+                          setUserAnswers((prev) => ({ ...prev, [currentQuestionIdx]: e.target.value }))
+                        }
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            handleAnswerStep();
+                          }
+                        }}
+                        placeholder="Ali vpišite svoj odgovor in pritisnite Naprej..."
+                        className="flex-1 px-3 py-2 rounded-xl border border-zinc-200 bg-white text-xs sm:text-sm focus:border-[#235d39] focus:ring-0"
                       />
                     </div>
-                  ))}
-                </div>
+                  </div>
 
-                <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-zinc-100">
-                  <button
-                    type="button"
-                    disabled={analyzing}
-                    onClick={() => handleFollowUpSubmit(true)}
-                    className="text-xs font-medium text-zinc-500 hover:text-zinc-800 underline"
-                  >
-                    Preskoči vprašanja in pripravi splošen načrt
-                  </button>
+                  {/* NAVIGACIJSKI GUMBI */}
+                  <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-zinc-100">
+                    <div className="flex items-center gap-3">
+                      {currentQuestionIdx > 0 && (
+                        <button
+                          type="button"
+                          disabled={analyzing}
+                          onClick={() => setCurrentQuestionIdx((prev) => prev - 1)}
+                          className="inline-flex items-center gap-1 text-xs font-medium text-zinc-600 hover:text-zinc-900"
+                        >
+                          <ArrowLeft className="w-3.5 h-3.5" /> Nazaj
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        disabled={analyzing}
+                        onClick={() => handleFollowUpSubmit(true)}
+                        className="text-xs font-medium text-zinc-400 hover:text-zinc-700 underline"
+                      >
+                        Preskoči vsa vprašanja
+                      </button>
+                    </div>
 
-                  <button
-                    type="button"
-                    disabled={analyzing}
-                    onClick={() => handleFollowUpSubmit(false)}
-                    className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#235d39] text-white text-sm font-medium hover:bg-[#1b482c] disabled:opacity-50 transition"
-                  >
-                    {analyzing ? (
-                      <><Loader2 className="w-4 h-4 animate-spin" /> Pripravljam načrt...</>
-                    ) : (
-                      <><Sparkles className="w-4 h-4 text-emerald-200" /> Pripravi tehnični načrt</>
-                    )}
-                  </button>
+                    <button
+                      type="button"
+                      disabled={analyzing}
+                      onClick={() => handleAnswerStep()}
+                      className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#235d39] text-white text-xs sm:text-sm font-medium hover:bg-[#1b482c] disabled:opacity-50 transition"
+                    >
+                      {analyzing ? (
+                        <><Loader2 className="w-4 h-4 animate-spin" /> Pripravljam načrt...</>
+                      ) : isLastQuestion ? (
+                        <><Sparkles className="w-4 h-4 text-emerald-200" /> Pripravi tehnični načrt</>
+                      ) : (
+                        <>Naprej <ArrowRight className="w-4 h-4" /></>
+                      )}
+                    </button>
+                  </div>
                 </div>
-              </div>
-            )}
+              );
+            })()}
 
             {/* KONČNI AI TEHNIČNI NAČRT IN IZBIRA POTI */}
             {aiResult && aiResult.diy && (
@@ -1309,7 +1374,7 @@ export default function KdoZnaApp() {
                     </div>
                   )}
 
-                  {/* HITRI PREGLED ZAHTEVNOSTI IN ČASA (BREZ CEN) */}
+                  {/* HITRI PREGLED ZAHTEVNOSTI IN ČASA */}
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                     <div className="p-3 rounded-xl bg-zinc-50 border border-zinc-100">
                       <div className="text-[11px] text-zinc-500">Zahtevnost izvedbe</div>

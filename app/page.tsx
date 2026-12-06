@@ -6,7 +6,7 @@ import {
   Sparkles, Wrench, HeartHandshake, HardHat,
   MapPin, ShieldAlert, CheckCircle2, Star, User, LogOut,
   Clock, X, Loader2, Bell, Users, CheckCheck, FileText,
-  Settings, ChevronDown, Filter, CheckCircle, AlertTriangle, Trash2, HelpCircle
+  Settings, ChevronDown, Filter, CheckCircle, AlertTriangle, Trash2, HelpCircle, AlertOctagon
 } from 'lucide-react';
 
 const SLOVENIAN_CITIES = [
@@ -33,7 +33,7 @@ interface Profile {
 
 interface MaterialItem {
   item: string;
-  approxPrice: string;
+  quantity: string;
 }
 
 interface FollowUpQuestion {
@@ -53,13 +53,13 @@ interface AIAnalysis {
   safetyChecklist: string[];
   diy: {
     feasible: boolean;
-    estimatedMaterialCost: string;
-    estimatedContractorCost: string;
+    difficulty: string;
     estimatedActiveTime: string;
     dryingOrTotalTime: string;
     tools: string[];
     materials: MaterialItem[];
     steps: string[];
+    commonMistakes?: string[];
   };
   neighborSummary: string;
   contractorSummary: string;
@@ -437,7 +437,7 @@ export default function KdoZnaApp() {
     setActiveTab('new');
   }
 
-  // 1. korak: Začetna AI analiza (lahko vrne podvprašanja ali takoj končni rezultat)
+  // 1. korak: Začetna AI analiza
   async function handleInitialAnalyze() {
     if (!description.trim()) return;
 
@@ -498,12 +498,12 @@ export default function KdoZnaApp() {
     }
   }
 
-  // 2. korak: Pošiljanje odgovorov na podvprašanja in končni izračun
+  // 2. korak: Pošiljanje odgovorov na podvprašanja in priprava končnega tehničnega načrta
   async function handleFollowUpSubmit(skipQuestions = false) {
     setAnalyzing(true);
 
     const qaPairs = skipQuestions
-      ? [{ question: 'Dodatne podrobnosti', answer: 'Uporabnik nima dodatnih mer; pripravi oceno za povprečno velikost takšnega dela.' }]
+      ? [{ question: 'Dodatne podrobnosti', answer: 'Uporabnik nima dodatnih podatkov; pripravi tehnični načrt za standardno izvedbo.' }]
       : followUpQuestions.map((q, idx) => ({
           question: q.question,
           answer: userAnswers[idx]?.trim() || 'Ni navedeno',
@@ -539,7 +539,7 @@ export default function KdoZnaApp() {
     }
   }
 
-  // Objava oglasa v bazo (združi začetni opis in odgovore na podvprašanja)
+  // Objava oglasa v bazo
   async function handlePublishRequest(level: 'neighbor' | 'contractor' | 'both') {
     if (!currentUser) {
       setShowAuthModal(true);
@@ -554,7 +554,7 @@ export default function KdoZnaApp() {
         const extraDetails = submittedFollowUp
           .map((qa) => `• ${qa.question} ${qa.answer}`)
           .join('\n');
-        fullDescription += `\n\nDodatni podatki:\n${extraDetails}`;
+        fullDescription += `\n\nTehnične podrobnosti:\n${extraDetails}`;
       }
 
       const { error } = await supabase.from('requests').insert([
@@ -897,7 +897,7 @@ export default function KdoZnaApp() {
 
   return (
     <div className="min-h-screen bg-zinc-50 text-zinc-900 font-sans">
-      {/* ZGORNJA NAVIGACIJA Z NOVIM SVG LOGOTIPOM */}
+      {/* ZGORNJA NAVIGACIJA */}
       <header className="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-zinc-200">
         <div className="max-w-3xl mx-auto px-4 h-16 flex items-center justify-between">
           <button
@@ -1114,7 +1114,7 @@ export default function KdoZnaApp() {
             <div>
               <h1 className="text-2xl font-bold tracking-tight">Kaj je treba popraviti ali urediti?</h1>
               <p className="text-sm text-zinc-500 mt-1">
-                Opišite težavo ali projekt. AI vas bo po potrebi vprašal še za nekaj mer, nato pa natančno ocenil material, stroške in čas ali vas povezal s sosedi in mojstri.
+                Opišite težavo ali projekt. AI vas bo vprašal za ključne tehnične podrobnosti, nato pa pripravil natančen popis materiala, orodja in korakov ali vas povezal s sosedi in mojstri.
               </p>
             </div>
 
@@ -1123,7 +1123,7 @@ export default function KdoZnaApp() {
                 rows={3}
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
-                placeholder="Npr.: Pod kuhinjskim koritom kaplja PVC sifon, ali pa: Rad bi pobelil dnevno sobo..."
+                placeholder="Npr.: Pod kuhinjskim koritom kaplja PVC sifon, ali pa: Rad bi pobelil dnevno sobo in predsobo..."
                 className="w-full resize-none border-0 focus:ring-0 text-base placeholder:text-zinc-400 p-0"
               />
 
@@ -1147,7 +1147,7 @@ export default function KdoZnaApp() {
                   className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#235d39] text-white text-sm font-medium hover:bg-[#1b482c] disabled:opacity-40 transition"
                 >
                   {analyzing && followUpQuestions.length === 0 ? (
-                    <><Loader2 className="w-4 h-4 animate-spin" /> AI preverja podatke...</>
+                    <><Loader2 className="w-4 h-4 animate-spin" /> AI analizira...</>
                   ) : (
                     <><Sparkles className="w-4 h-4 text-emerald-200" /> Analiziraj z AI</>
                   )}
@@ -1166,7 +1166,7 @@ export default function KdoZnaApp() {
               </div>
             )}
 
-            {/* KORAK 2: DODATNA VPRAŠANJA ZA NATANČNEJŠI IZRAČUN */}
+            {/* KORAK 2: DETAJLNA TEHNIČNA PODVPRAŠANJA */}
             {followUpQuestions.length > 0 && (
               <div className="bg-white rounded-2xl border-2 border-[#235d39]/40 p-5 space-y-5 shadow-sm">
                 <div className="flex items-start gap-3">
@@ -1175,10 +1175,10 @@ export default function KdoZnaApp() {
                   </div>
                   <div>
                     <h2 className="text-base font-bold text-zinc-900">
-                      Še {followUpQuestions.length} hitra vprašanja za natančen izračun
+                      Še {followUpQuestions.length} tehnična vprašanja za natančen popis materiala in korakov
                     </h2>
                     <p className="text-xs text-zinc-500 mt-0.5">
-                      Izberite predlagan odgovor ali vpišite svojega, da AI natančno določi količino materiala, ceno in čas.
+                      Izberite predlagan odgovor ali vpišite točne mere/podrobnosti, da pripravimo natančen načrt.
                     </p>
                   </div>
                 </div>
@@ -1216,7 +1216,7 @@ export default function KdoZnaApp() {
                         type="text"
                         value={userAnswers[idx] || ''}
                         onChange={(e) => setUserAnswers((prev) => ({ ...prev, [idx]: e.target.value }))}
-                        placeholder="Ali vpišite točnejši podatek..."
+                        placeholder="Ali vpišite svoj podatek..."
                         className="w-full px-3 py-2 rounded-xl border border-zinc-200 bg-white text-xs focus:border-[#235d39] focus:ring-0"
                       />
                     </div>
@@ -1230,7 +1230,7 @@ export default function KdoZnaApp() {
                     onClick={() => handleFollowUpSubmit(true)}
                     className="text-xs font-medium text-zinc-500 hover:text-zinc-800 underline"
                   >
-                    Preskoči in pripravi okvirno oceno
+                    Preskoči vprašanja in pripravi splošen načrt
                   </button>
 
                   <button
@@ -1240,16 +1240,16 @@ export default function KdoZnaApp() {
                     className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#235d39] text-white text-sm font-medium hover:bg-[#1b482c] disabled:opacity-50 transition"
                   >
                     {analyzing ? (
-                      <><Loader2 className="w-4 h-4 animate-spin" /> Izračunavam...</>
+                      <><Loader2 className="w-4 h-4 animate-spin" /> Pripravljam načrt...</>
                     ) : (
-                      <><Sparkles className="w-4 h-4 text-emerald-200" /> Pripravi končni izračun</>
+                      <><Sparkles className="w-4 h-4 text-emerald-200" /> Pripravi tehnični načrt</>
                     )}
                   </button>
                 </div>
               </div>
             )}
 
-            {/* KONČNI AI REZULTAT IN IZBIRA POTI */}
+            {/* KONČNI AI TEHNIČNI NAČRT IN IZBIRA POTI */}
             {aiResult && aiResult.diy && (
               <div className="space-y-4">
                 <div className="bg-white rounded-2xl border border-zinc-200 p-5 space-y-5">
@@ -1295,7 +1295,7 @@ export default function KdoZnaApp() {
                         <span>
                           {aiResult.riskLevel === 'high'
                             ? 'STROGO VARNOSTNO OPOZORILO'
-                            : 'VARNOSTNI PREVERI PRED ZAČETKOM'}
+                            : 'VARNOSTNI UKREPI PRED ZAČETKOM'}
                         </span>
                       </div>
                       <p className="text-xs leading-relaxed">{aiResult.riskReason}</p>
@@ -1309,22 +1309,18 @@ export default function KdoZnaApp() {
                     </div>
                   )}
 
-                  {/* HITRI PREGLED STROŠKOV IN ČASA */}
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                  {/* HITRI PREGLED ZAHTEVNOSTI IN ČASA (BREZ CEN) */}
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                     <div className="p-3 rounded-xl bg-zinc-50 border border-zinc-100">
-                      <div className="text-[11px] text-zinc-500">Material (DIY)</div>
-                      <div className="text-sm font-bold text-zinc-900 mt-0.5">{aiResult.diy.estimatedMaterialCost}</div>
-                    </div>
-                    <div className="p-3 rounded-xl bg-zinc-50 border border-zinc-100">
-                      <div className="text-[11px] text-zinc-500">Okvirno mojster</div>
-                      <div className="text-sm font-bold text-zinc-900 mt-0.5">{aiResult.diy.estimatedContractorCost}</div>
+                      <div className="text-[11px] text-zinc-500">Zahtevnost izvedbe</div>
+                      <div className="text-sm font-bold text-zinc-900 mt-0.5">{aiResult.diy.difficulty}</div>
                     </div>
                     <div className="p-3 rounded-xl bg-zinc-50 border border-zinc-100">
                       <div className="text-[11px] text-zinc-500">Aktivno delo</div>
                       <div className="text-sm font-bold text-zinc-900 mt-0.5">{aiResult.diy.estimatedActiveTime}</div>
                     </div>
                     <div className="p-3 rounded-xl bg-zinc-50 border border-zinc-100">
-                      <div className="text-[11px] text-zinc-500">Skupni čas</div>
+                      <div className="text-[11px] text-zinc-500">Skupni čas (s sušenjem)</div>
                       <div className="text-sm font-bold text-zinc-900 mt-0.5">{aiResult.diy.dryingOrTotalTime}</div>
                     </div>
                   </div>
@@ -1341,7 +1337,7 @@ export default function KdoZnaApp() {
                       <div className="font-semibold text-sm">
                         {aiResult.riskLevel === 'high' ? 'Priprava na mojstra' : 'Popravi sam (DIY)'}
                       </div>
-                      <div className="text-xs text-zinc-500 mt-0.5">Navodila & material</div>
+                      <div className="text-xs text-zinc-500 mt-0.5">Material, orodje & koraki</div>
                     </button>
 
                     <button
@@ -1394,34 +1390,49 @@ export default function KdoZnaApp() {
 
                   {/* PODROBNOSTI IZBRANE POTI */}
                   {selectedPath === 'diy' && (
-                    <div className="pt-4 border-t border-zinc-100 space-y-4 text-sm">
+                    <div className="pt-4 border-t border-zinc-100 space-y-5 text-sm">
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                        <div className="bg-zinc-50 p-3.5 rounded-xl">
-                          <div className="font-semibold mb-2">Potrebno orodje:</div>
-                          <ul className="list-disc list-inside text-zinc-600 space-y-1 text-xs">
+                        <div className="bg-zinc-50 p-4 rounded-xl border border-zinc-100">
+                          <div className="font-bold text-zinc-900 mb-2">Potrebno orodje in oprema:</div>
+                          <ul className="list-disc list-inside text-zinc-700 space-y-1.5 text-xs">
                             {(aiResult.diy.tools || []).map((t, i) => <li key={i}>{t}</li>)}
                           </ul>
                         </div>
-                        <div className="bg-zinc-50 p-3.5 rounded-xl">
-                          <div className="font-semibold mb-2">Popis materiala in okvirne cene:</div>
-                          <ul className="space-y-1.5 text-xs">
+                        <div className="bg-zinc-50 p-4 rounded-xl border border-zinc-100">
+                          <div className="font-bold text-zinc-900 mb-2">Natančen popis materiala:</div>
+                          <ul className="space-y-2 text-xs">
                             {(aiResult.diy.materials || []).map((m, i) => (
-                              <li key={i} className="flex items-center justify-between gap-2 text-zinc-700">
+                              <li key={i} className="flex items-start justify-between gap-2 text-zinc-700 border-b border-zinc-200/60 pb-1.5 last:border-0 last:pb-0">
                                 <span>• {m.item}</span>
-                                <span className="font-semibold text-zinc-900 shrink-0">{m.approxPrice}</span>
+                                <span className="font-semibold text-[#235d39] shrink-0 text-right">{m.quantity}</span>
                               </li>
                             ))}
                           </ul>
                         </div>
                       </div>
+
                       <div>
-                        <div className="font-semibold mb-2">
-                          {aiResult.riskLevel === 'high' ? 'Kaj narediti do prihoda mojstra:' : 'Natančni koraki izvedbe:'}
+                        <div className="font-bold text-zinc-900 mb-2.5">
+                          {aiResult.riskLevel === 'high' ? 'Kaj narediti do prihoda mojstra:' : 'Podrobni koraki izvedbe:'}
                         </div>
-                        <ol className="list-decimal list-inside space-y-2 text-zinc-700 text-xs sm:text-sm leading-relaxed">
+                        <ol className="list-decimal list-inside space-y-2.5 text-zinc-700 text-xs sm:text-sm leading-relaxed">
                           {(aiResult.diy.steps || []).map((s, i) => <li key={i}>{s}</li>)}
                         </ol>
                       </div>
+
+                      {aiResult.diy.commonMistakes && aiResult.diy.commonMistakes.length > 0 && (
+                        <div className="p-4 rounded-xl bg-amber-50/70 border border-amber-200/80 space-y-2">
+                          <div className="flex items-center gap-2 font-bold text-amber-950 text-xs sm:text-sm">
+                            <AlertOctagon className="w-4 h-4 text-amber-600 shrink-0" />
+                            <span>Najpogostejše napake, ki se jim izognite:</span>
+                          </div>
+                          <ul className="list-disc list-inside text-xs text-amber-900 space-y-1.5">
+                            {aiResult.diy.commonMistakes.map((mistake, idx) => (
+                              <li key={idx}>{mistake}</li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
                     </div>
                   )}
 
@@ -1814,7 +1825,7 @@ export default function KdoZnaApp() {
                       <p className="text-sm text-zinc-600 mt-1 whitespace-pre-line">{req.description}</p>
                       {req.ai_analysis?.contractorSummary && (
                         <div className="mt-2 p-2.5 rounded-lg bg-zinc-50 text-xs text-zinc-600 border border-zinc-100">
-                          <strong>AI povzetek:</strong> {req.ai_analysis.contractorSummary}
+                          <strong>AI tehnični povzetek:</strong> {req.ai_analysis.contractorSummary}
                         </div>
                       )}
                     </div>

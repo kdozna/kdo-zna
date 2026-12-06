@@ -42,20 +42,22 @@ export async function POST(req: Request) {
     const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
     const hasAnswers = Array.isArray(followUpAnswers) && followUpAnswers.length > 0;
 
-    // 1. FAZA: Hitro preverjanje ustreznosti + 3 kratka diagnostična vprašanja (~1 sekunda)
+    // 1. FAZA: Hitro preverjanje ustreznosti + 3 kratka diagnostična vprašanja
     if (!hasAnswers) {
       const triagePrompt = `Si slovenski mojster na platformi kdo zna?.
 Preveri opis uporabnika:
 1. Če NI povezan z domom, stanovanjem, hišo, vrtom, okolico, popravili, montažo, inštalacijami, vozili ali selitvijo, vrni isRelevant: false in vljudno pojasnilo v rejectionMessage.
-2. Če gre za nevarno strokovno delo (glavna elektro omarica, plin, nosilne stene, streha, azbest), vrni isRelevant: true, needsFollowUp: false (da takoj prikažemo varnostno opozorilo).
+2. Če gre za nevarno strokovno delo (glavna elektro omarica, plin, nosilne stene, streha, azbest), vrni isRelevant: true, needsFollowUp: false.
 3. Če je opis že popolnoma natančen z vsemi merami in materiali, vrni isRelevant: true, needsFollowUp: false.
-4. Sicer vrni isRelevant: true, needsFollowUp: true in pripravi natanko 3 kratka, konkretna tehnična vprašanja (npr. mere/m², material podlage, stanje) z 3 kratkimi možnostmi odgovora za vsako.`;
+4. Sicer vrni isRelevant: true, needsFollowUp: true in pripravi natanko 3 kratka, konkretna tehnična vprašanja z 3 kratkimi možnostmi odgovora za vsako.`;
 
       const triageResponse = await ai.models.generateContent({
         model: 'gemini-3.5-flash-lite',
         contents: [`Opis uporabnika: ${description}`],
         config: {
           systemInstruction: triagePrompt,
+          temperature: 0.2,
+          maxOutputTokens: 600,
           responseMimeType: 'application/json',
           responseSchema: {
             type: Type.OBJECT,
@@ -86,7 +88,7 @@ Preveri opis uporabnika:
       }
     }
 
-    // 2. FAZA: Generiranje končnega tehničnega načrta (~2-3 sekunde)
+    // 2. FAZA: Generiranje končnega tehničnega načrta
     const planPrompt = `Si izkušen slovenski mojster na platformi kdo zna?. Pripravi jedrnat, natančen tehnični načrt v slovenščini (BREZ cen v evrih).
 - Varnostne stopnje: "low" (varno), "medium" (elektrika/vtičnice, vrtanje v steno, lestev, kotna brusilka -> izpolni safetyChecklist), "high" (glavna omarica, plin, nosilne stene, streha -> v steps navedi le zavarovanje do prihoda mojstra).
 - Orodje: 3–6 kosov.
@@ -108,6 +110,8 @@ Preveri opis uporabnika:
       ],
       config: {
         systemInstruction: planPrompt,
+        temperature: 0.2,
+        maxOutputTokens: 1800,
         responseMimeType: 'application/json',
         responseSchema: {
           type: Type.OBJECT,

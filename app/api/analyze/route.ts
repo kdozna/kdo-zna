@@ -1,13 +1,13 @@
 import { NextResponse } from 'next/server';
 import { GoogleGenAI, Type } from '@google/genai';
 
-// Rate limiter: največ 40 zahtevkov na IP na uro
+// Rate limiter: največ 50 zahtevkov na IP na uro
 const rateLimitMap = new Map<string, { count: number; resetTime: number }>();
 
 function checkRateLimit(ip: string): boolean {
   const now = Date.now();
   const windowMs = 60 * 60 * 1000;
-  const maxRequests = 40;
+  const maxRequests = 50;
 
   const record = rateLimitMap.get(ip);
   if (!record || now > record.resetTime) {
@@ -42,72 +42,83 @@ export async function POST(req: Request) {
     const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
     const hasAnswers = Array.isArray(followUpAnswers) && followUpAnswers.length > 0;
 
-    const systemPrompt = `Si izkušen slovenski mojster in tehnični svetovalec na platformi kdo zna?. Tvoja naloga je hitra, natančna tehnična diagnostika projekta/težave, popis točnega materiala, orodja ter jasnih, varnih navodil (brez ocenjevanja cen).
+    // 1. FAZA: Hitro preverjanje ustreznosti + 3 kratka diagnostična vprašanja (~1 sekunda)
+    if (!hasAnswers) {
+      const triagePrompt = `Si slovenski mojster na platformi kdo zna?.
+Preveri opis uporabnika:
+1. Če NI povezan z domom, stanovanjem, hišo, vrtom, okolico, popravili, montažo, inštalacijami, vozili ali selitvijo, vrni isRelevant: false in vljudno pojasnilo v rejectionMessage.
+2. Če gre za nevarno strokovno delo (glavna elektro omarica, plin, nosilne stene, streha, azbest), vrni isRelevant: true, needsFollowUp: false (da takoj prikažemo varnostno opozorilo).
+3. Če je opis že popolnoma natančen z vsemi merami in materiali, vrni isRelevant: true, needsFollowUp: false.
+4. Sicer vrni isRelevant: true, needsFollowUp: true in pripravi natanko 3 kratka, konkretna tehnična vprašanja (npr. mere/m², material podlage, stanje) z 3 kratkimi možnostmi odgovora za vsako.`;
 
-1. VRATAR (DOMAIN GUARDRAIL):
-- Če vnos NI povezan z domom, stanovanjem, hišo, vrtom, okolico, popravili, vzdrževanjem, montažo, inštalacijami, vozili ali selitvijo (npr. recepti, spisi, splošen klepet), TAKOJ vrni "isRelevant": false in v "rejectionMessage" vljudno pojasni, da je platforma kdo zna? namenjena izključno popravilom in opravilom okoli doma.
+      const triageResponse = await ai.models.generateContent({
+        model: 'gemini-3.5-flash-lite',
+        contents: [`Opis uporabnika: ${description}`],
+        config: {
+          systemInstruction: triagePrompt,
+          thinkingConfig: { thinkingBudget: 0 },
+          responseMimeType: 'application/json',
+          responseSchema: {
+            type: Type.OBJECT,
+            properties: {
+              isRelevant: { type: Type.BOOLEAN },
+              rejectionMessage: { type: Type.STRING },
+              needsFollowUp: { type: Type.BOOLEAN },
+              followUpQuestions: {
+                type: Type.ARRAY,
+                items: {
+                  type: Type.OBJECT,
+                  properties: {
+                    question: { type: Type.STRING },
+                    options: { type: Type.ARRAY, items: { type: Type.STRING } },
+                  },
+                  required: ['question', 'options'],
+                },
+              },
+            },
+            required: ['isRelevant'],
+          },
+        },
+      });
 
-2. DIAGNOSTIČNA PODVPRAŠANJA ("needsFollowUp"):
-- Če uporabnik ŠE NI odgovoril na podvprašanja (${!hasAnswers ? 'trenutno ŠE NI odgovoril' : 'je ŽE odgovoril – NE postavljaj novih vprašanj, vedno nastavi needsFollowUp: false!'}), oceni, katere ključne podrobnosti manjkajo (npr. mere/kvadratura, vrsta podlage/materiala, starost/stanje, dostopnost).
-- Če te podrobnosti MANJKAJO (in ne gre za visoko nevarnost "high"), nastavi "needsFollowUp": true in pripravi 3 do 4 kratka, jasna vprašanja v "followUpQuestions" s 3 predlaganimi kratkimi odgovori ("options") za vsako vprašanje.
-- Če je opis ŽE dovolj podroben (ali so odgovori že priloženi), nastavi "needsFollowUp": false in pripravi končni tehnični načrt.
-
-3. VARNOSTNE STOPNJE (3 NIVOJI):
-- "low": Varna opravila (beljenje, košnja, sestavljanje pohištva, menjava sifona, silikoniranje, selitev).
-- "medium": Srednje tveganje (menjava vtičnice/stikala/luči, vrtanje v steno zaradi kablov/cevi, delo na višji lestvi, kotna brusilka/žaga). Izpolni "safetyChecklist".
-- "high": Nevarna strokovna dela (glavna elektro omarica, priklop 3-faznih naprav, plin, nosilne stene, streha, azbest). Pri "high" nastavi needsFollowUp: false, v "steps" navedi le ukrepe za zavarovanje do prihoda mojstra, v "safetyChecklist" pa jasno zapiši nevarnost.
-
-4. TEHNIČNI NAČRT (BREZ CEN, JEDRNATO IN NATANČNO):
-- NE navajaj nobenih cen v evrih.
-- "difficulty": Oceni zahtevnost (npr. "Enostavno", "Srednje zahtevno", "Zahtevno").
-- "tools": Seznam potrebnega orodja in zaščitne opreme.
-- "materials": Popis materiala s količino ali dimenzijo (npr. item: "Notranja disperzijska barva", quantity: "cca. 5 L za 2 sloja").
-- "steps": 4 do 6 jasnih, praktičnih korakov izvedbe.
-- "commonMistakes": 2 do 3 najpogostejše napake začetnikov pri tem opravilu.
-- "neighborSummary" in "contractorSummary": Jedrnata povzetka problema skupaj z vsemi dimenzijami iz odgovorov.`;
-
-    let userPrompt = `Začetni opis težave/projekta: ${description}`;
-    if (hasAnswers) {
-      const formattedAnswers = followUpAnswers
-        .map((qa: { question: string; answer: string }) => `- ${qa.question}: ${qa.answer}`)
-        .join('\n');
-      userPrompt += `\n\nDodatni tehnični podatki uporabnika:\n${formattedAnswers}\n\nNa podlagi teh podatkov zdaj pripravi KONČNI tehnični načrt (needsFollowUp mora biti false).`;
+      const triageData = JSON.parse(triageResponse.text || '{}');
+      if (triageData.isRelevant === false || triageData.needsFollowUp === true) {
+        return NextResponse.json(triageData);
+      }
     }
 
-    const response = await ai.models.generateContent({
+    // 2. FAZA: Generiranje končnega tehničnega načrta (~2-3 sekunde)
+    const planPrompt = `Si izkušen slovenski mojster na platformi kdo zna?. Pripravi jedrnat, natančen tehnični načrt v slovenščini (BREZ cen v evrih).
+- Varnostne stopnje: "low" (varno), "medium" (elektrika/vtičnice, vrtanje v steno, lestev, kotna brusilka -> izpolni safetyChecklist), "high" (glavna omarica, plin, nosilne stene, streha -> v steps navedi le zavarovanje do prihoda mojstra).
+- Orodje: 3–6 kosov.
+- Material: 3–7 postavk z natančno količino/dimenzijo (brez cen).
+- Koraki: 4–6 jasnih, konkretnih korakov izvedbe (po 1–2 kratka stavka na korak).
+- Pogoste napake: 2–3 kratka opozorila.
+- neighborSummary in contractorSummary: 1–2 jedrnata stavka z vsemi tehničnimi podatki.`;
+
+    const formattedAnswers = hasAnswers
+      ? followUpAnswers
+          .map((qa: { question: string; answer: string }) => `- ${qa.question}: ${qa.answer}`)
+          .join('\n')
+      : 'Brez dodatnih vprašanj.';
+
+    const planResponse = await ai.models.generateContent({
       model: 'gemini-3.5-flash-lite',
-      contents: [userPrompt],
+      contents: [
+        `Opis projekta: ${description}\nDodatni podatki:\n${formattedAnswers}`,
+      ],
       config: {
-        systemInstruction: systemPrompt,
+        systemInstruction: planPrompt,
+        thinkingConfig: { thinkingBudget: 0 },
         responseMimeType: 'application/json',
         responseSchema: {
           type: Type.OBJECT,
           properties: {
-            isRelevant: { type: Type.BOOLEAN },
-            rejectionMessage: { type: Type.STRING },
-            needsFollowUp: { type: Type.BOOLEAN },
-            followUpQuestions: {
-              type: Type.ARRAY,
-              items: {
-                type: Type.OBJECT,
-                properties: {
-                  question: { type: Type.STRING },
-                  options: {
-                    type: Type.ARRAY,
-                    items: { type: Type.STRING },
-                  },
-                },
-                required: ['question', 'options'],
-              },
-            },
             title: { type: Type.STRING },
             category: { type: Type.STRING },
             riskLevel: { type: Type.STRING, enum: ['low', 'medium', 'high'] },
             riskReason: { type: Type.STRING },
-            safetyChecklist: {
-              type: Type.ARRAY,
-              items: { type: Type.STRING },
-            },
+            safetyChecklist: { type: Type.ARRAY, items: { type: Type.STRING } },
             diy: {
               type: Type.OBJECT,
               properties: {
@@ -130,22 +141,22 @@ export async function POST(req: Request) {
                 steps: { type: Type.ARRAY, items: { type: Type.STRING } },
                 commonMistakes: { type: Type.ARRAY, items: { type: Type.STRING } },
               },
+              required: ['feasible', 'difficulty', 'estimatedActiveTime', 'dryingOrTotalTime', 'tools', 'materials', 'steps'],
             },
             neighborSummary: { type: Type.STRING },
             contractorSummary: { type: Type.STRING },
           },
-          required: ['isRelevant'],
+          required: ['title', 'category', 'riskLevel', 'diy', 'neighborSummary', 'contractorSummary'],
         },
       },
     });
 
-    const responseText = response.text || '';
-    if (!responseText) {
-      throw new Error('Model ni vrnil odgovora.');
-    }
-
-    const resultJson = JSON.parse(responseText);
-    return NextResponse.json(resultJson);
+    const planData = JSON.parse(planResponse.text || '{}');
+    return NextResponse.json({
+      isRelevant: true,
+      needsFollowUp: false,
+      ...planData,
+    });
   } catch (error: any) {
     console.error('Gemini API napaka:', error);
     return NextResponse.json(

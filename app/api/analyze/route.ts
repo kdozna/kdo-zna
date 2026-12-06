@@ -56,7 +56,6 @@ Preveri opis uporabnika:
         contents: [`Opis uporabnika: ${description}`],
         config: {
           systemInstruction: triagePrompt,
-          thinkingConfig: { thinkingBudget: 0 },
           responseMimeType: 'application/json',
           responseSchema: {
             type: Type.OBJECT,
@@ -109,7 +108,6 @@ Preveri opis uporabnika:
       ],
       config: {
         systemInstruction: planPrompt,
-        thinkingConfig: { thinkingBudget: 0 },
         responseMimeType: 'application/json',
         responseSchema: {
           type: Type.OBJECT,

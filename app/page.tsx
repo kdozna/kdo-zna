@@ -3,10 +3,10 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { supabase } from '@/lib/supabase';
 import {
-  Camera, Sparkles, Wrench, HeartHandshake, HardHat,
+  Sparkles, Wrench, HeartHandshake, HardHat,
   MapPin, ShieldAlert, CheckCircle2, Star, User, LogOut,
   Clock, X, Loader2, Bell, Users, CheckCheck, FileText,
-  Settings, ChevronDown, Filter, CheckCircle, AlertTriangle, Trash2
+  Settings, ChevronDown, Filter, CheckCircle, AlertTriangle, Trash2, HelpCircle
 } from 'lucide-react';
 
 const SLOVENIAN_CITIES = [
@@ -36,9 +36,16 @@ interface MaterialItem {
   approxPrice: string;
 }
 
+interface FollowUpQuestion {
+  question: string;
+  options: string[];
+}
+
 interface AIAnalysis {
   isRelevant: boolean;
   rejectionMessage?: string;
+  needsFollowUp?: boolean;
+  followUpQuestions?: FollowUpQuestion[];
   title: string;
   category: string;
   riskLevel: 'low' | 'medium' | 'high';
@@ -145,17 +152,17 @@ export default function KdoZnaApp() {
   const [authError, setAuthError] = useState('');
   const [authSubmitting, setAuthSubmitting] = useState(false);
 
-  // Vnos nove težave in AI diagnostika
+  // Vnos nove težave, podvprašanja in AI diagnostika
   const [description, setDescription] = useState('');
   const [city, setCity] = useState('Oplotnica');
-  const [imageFile, setImageFile] = useState<File | null>(null);
-  const [imagePreview, setImagePreview] = useState<string | null>(null);
   const [analyzing, setAnalyzing] = useState(false);
+  const [followUpQuestions, setFollowUpQuestions] = useState<FollowUpQuestion[]>([]);
+  const [userAnswers, setUserAnswers] = useState<Record<number, string>>({});
+  const [submittedFollowUp, setSubmittedFollowUp] = useState<{ question: string; answer: string }[]>([]);
   const [aiResult, setAiResult] = useState<AIAnalysis | null>(null);
   const [rejectionWarning, setRejectionWarning] = useState<string | null>(null);
   const [selectedPath, setSelectedPath] = useState<'diy' | 'neighbor' | 'contractor' | 'both' | null>(null);
   const [publishing, setPublishing] = useState(false);
-  const fileInputRef = useRef<HTMLInputElement>(null);
 
   // Seznam vseh oglasov iz baze
   const [requests, setRequests] = useState<RequestItem[]>([]);
@@ -430,20 +437,9 @@ export default function KdoZnaApp() {
     setActiveTab('new');
   }
 
-  function handleImageSelect(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    setImageFile(file);
-    const reader = new FileReader();
-    reader.onloadend = () => {
-      setImagePreview(reader.result as string);
-    };
-    reader.readAsDataURL(file);
-  }
-
-  // Klic Gemini AI API-ja
-  async function handleAnalyzeWithAI() {
-    if (!description.trim() && !imagePreview) return;
+  // 1. korak: Začetna AI analiza (lahko vrne podvprašanja ali takoj končni rezultat)
+  async function handleInitialAnalyze() {
+    if (!description.trim()) return;
 
     if (!currentUser) {
       const guestUsed = localStorage.getItem('kdozna_guest_ai_used');
@@ -456,21 +452,17 @@ export default function KdoZnaApp() {
 
     setAnalyzing(true);
     setRejectionWarning(null);
+    setFollowUpQuestions([]);
+    setUserAnswers({});
+    setSubmittedFollowUp([]);
     setAiResult(null);
     setSelectedPath(null);
 
     try {
-      let imageBase64 = null;
-      let mimeType = null;
-      if (imagePreview && imageFile) {
-        imageBase64 = imagePreview.split(',')[1];
-        mimeType = imageFile.type;
-      }
-
       const res = await fetch('/api/analyze', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ description, imageBase64, mimeType }),
+        body: JSON.stringify({ description }),
       });
 
       const data: AIAnalysis & { error?: string } = await res.json();
@@ -479,11 +471,10 @@ export default function KdoZnaApp() {
         return;
       }
 
-      if (!currentUser) {
-        localStorage.setItem('kdozna_guest_ai_used', 'true');
-      }
-
       if (data.isRelevant === false) {
+        if (!currentUser) {
+          localStorage.setItem('kdozna_guest_ai_used', 'true');
+        }
         setRejectionWarning(
           data.rejectionMessage ||
             'Platforma kdo zna? je specializirana izključno za popravila doma, opravila v okolici in pomoč mojstrov. Vnesite opis težave ali projekta.'
@@ -491,11 +482,14 @@ export default function KdoZnaApp() {
         return;
       }
 
-      setAiResult(data);
-      if (data.riskLevel === 'high') {
-        setSelectedPath('contractor');
+      if (data.needsFollowUp && data.followUpQuestions && data.followUpQuestions.length > 0) {
+        setFollowUpQuestions(data.followUpQuestions);
       } else {
-        setSelectedPath('diy');
+        if (!currentUser) {
+          localStorage.setItem('kdozna_guest_ai_used', 'true');
+        }
+        setAiResult(data);
+        setSelectedPath(data.riskLevel === 'high' ? 'contractor' : 'diy');
       }
     } catch (err) {
       alert('Napaka pri povezavi s strežnikom.');
@@ -504,7 +498,48 @@ export default function KdoZnaApp() {
     }
   }
 
-  // Objava oglasa v bazo
+  // 2. korak: Pošiljanje odgovorov na podvprašanja in končni izračun
+  async function handleFollowUpSubmit(skipQuestions = false) {
+    setAnalyzing(true);
+
+    const qaPairs = skipQuestions
+      ? [{ question: 'Dodatne podrobnosti', answer: 'Uporabnik nima dodatnih mer; pripravi oceno za povprečno velikost takšnega dela.' }]
+      : followUpQuestions.map((q, idx) => ({
+          question: q.question,
+          answer: userAnswers[idx]?.trim() || 'Ni navedeno',
+        }));
+
+    try {
+      const res = await fetch('/api/analyze', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ description, followUpAnswers: qaPairs }),
+      });
+
+      const data: AIAnalysis & { error?: string } = await res.json();
+      if (!res.ok) {
+        alert(data.error || 'Napaka pri končni AI analizi.');
+        return;
+      }
+
+      if (!currentUser) {
+        localStorage.setItem('kdozna_guest_ai_used', 'true');
+      }
+
+      if (!skipQuestions) {
+        setSubmittedFollowUp(qaPairs.filter((qa) => qa.answer !== 'Ni navedeno'));
+      }
+      setFollowUpQuestions([]);
+      setAiResult(data);
+      setSelectedPath(data.riskLevel === 'high' ? 'contractor' : 'diy');
+    } catch (err) {
+      alert('Napaka pri povezavi s strežnikom.');
+    } finally {
+      setAnalyzing(false);
+    }
+  }
+
+  // Objava oglasa v bazo (združi začetni opis in odgovore na podvprašanja)
   async function handlePublishRequest(level: 'neighbor' | 'contractor' | 'both') {
     if (!currentUser) {
       setShowAuthModal(true);
@@ -514,31 +549,22 @@ export default function KdoZnaApp() {
 
     setPublishing(true);
     try {
-      let uploadedImageUrl: string | null = null;
-
-      if (imageFile) {
-        const fileExt = imageFile.name.split('.').pop();
-        const fileName = `${currentUser.id}-${Date.now()}.${fileExt}`;
-        const { error: uploadError } = await supabase.storage
-          .from('request-images')
-          .upload(fileName, imageFile);
-
-        if (!uploadError) {
-          const { data: urlData } = supabase.storage
-            .from('request-images')
-            .getPublicUrl(fileName);
-          uploadedImageUrl = urlData.publicUrl;
-        }
+      let fullDescription = description.trim();
+      if (submittedFollowUp.length > 0) {
+        const extraDetails = submittedFollowUp
+          .map((qa) => `• ${qa.question} ${qa.answer}`)
+          .join('\n');
+        fullDescription += `\n\nDodatni podatki:\n${extraDetails}`;
       }
 
       const { error } = await supabase.from('requests').insert([
         {
           user_id: currentUser.id,
           title: aiResult.title,
-          description: description || aiResult.title,
+          description: fullDescription || aiResult.title,
           category: aiResult.category,
           city: city,
-          image_url: uploadedImageUrl,
+          image_url: null,
           service_level: level,
           risk_level: aiResult.riskLevel || 'low',
           ai_analysis: aiResult,
@@ -571,8 +597,9 @@ export default function KdoZnaApp() {
       }
 
       setDescription('');
-      setImageFile(null);
-      setImagePreview(null);
+      setFollowUpQuestions([]);
+      setUserAnswers({});
+      setSubmittedFollowUp([]);
       setAiResult(null);
       setSelectedPath(null);
       await fetchAllData();
@@ -1087,7 +1114,7 @@ export default function KdoZnaApp() {
             <div>
               <h1 className="text-2xl font-bold tracking-tight">Kaj je treba popraviti ali urediti?</h1>
               <p className="text-sm text-zinc-500 mt-1">
-                Opišite težavo ali priložite fotografijo. AI bo ocenil material, stroške, čas in korake ali vas povezal s sosedi in mojstri.
+                Opišite težavo ali projekt. AI vas bo po potrebi vprašal še za nekaj mer, nato pa natančno ocenil material, stroške in čas ali vas povezal s sosedi in mojstri.
               </p>
             </div>
 
@@ -1096,62 +1123,31 @@ export default function KdoZnaApp() {
                 rows={3}
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
-                placeholder="Npr.: Pod kuhinjskim koritom kaplja PVC sifon, ali pa: Rad bi pobelil dnevno sobo veliko približno 20 m²..."
+                placeholder="Npr.: Pod kuhinjskim koritom kaplja PVC sifon, ali pa: Rad bi pobelil dnevno sobo..."
                 className="w-full resize-none border-0 focus:ring-0 text-base placeholder:text-zinc-400 p-0"
               />
 
-              {imagePreview && (
-                <div className="relative inline-block">
-                  <img src={imagePreview} alt="Predogled" className="h-32 w-auto rounded-xl object-cover border border-zinc-200" />
-                  <button
-                    onClick={() => { setImageFile(null); setImagePreview(null); }}
-                    className="absolute -top-2 -right-2 bg-zinc-900 text-white rounded-full p-1 shadow"
-                  >
-                    <X className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              )}
-
               <div className="pt-3 border-t border-zinc-100 flex flex-wrap items-center justify-between gap-3">
-                <div className="flex items-center gap-2">
-                  <input
-                    ref={fileInputRef}
-                    type="file"
-                    accept="image/*"
-                    capture="environment"
-                    onChange={handleImageSelect}
-                    className="hidden"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => fileInputRef.current?.click()}
-                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-zinc-200 text-sm font-medium text-zinc-700 hover:bg-zinc-50 transition"
+                <div className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-zinc-200 text-sm text-zinc-700">
+                  <MapPin className="w-4 h-4 text-[#235d39]" />
+                  <select
+                    value={city}
+                    onChange={(e) => setCity(e.target.value)}
+                    className="bg-transparent border-0 focus:ring-0 text-sm font-medium pr-1"
                   >
-                    <Camera className="w-4 h-4 text-zinc-500" />
-                    <span>Slika / Kamera</span>
-                  </button>
-
-                  <div className="inline-flex items-center gap-1 px-2.5 py-2 rounded-xl border border-zinc-200 text-sm text-zinc-700">
-                    <MapPin className="w-4 h-4 text-[#235d39]" />
-                    <select
-                      value={city}
-                      onChange={(e) => setCity(e.target.value)}
-                      className="bg-transparent border-0 focus:ring-0 text-sm font-medium pr-1"
-                    >
-                      {SLOVENIAN_CITIES.map((c) => (
-                        <option key={c} value={c}>{c}</option>
-                      ))}
-                    </select>
-                  </div>
+                    {SLOVENIAN_CITIES.map((c) => (
+                      <option key={c} value={c}>{c}</option>
+                    ))}
+                  </select>
                 </div>
 
                 <button
-                  onClick={handleAnalyzeWithAI}
-                  disabled={analyzing || (!description.trim() && !imagePreview)}
+                  onClick={handleInitialAnalyze}
+                  disabled={analyzing || !description.trim()}
                   className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#235d39] text-white text-sm font-medium hover:bg-[#1b482c] disabled:opacity-40 transition"
                 >
-                  {analyzing ? (
-                    <><Loader2 className="w-4 h-4 animate-spin" /> AI analizira...</>
+                  {analyzing && followUpQuestions.length === 0 ? (
+                    <><Loader2 className="w-4 h-4 animate-spin" /> AI preverja podatke...</>
                   ) : (
                     <><Sparkles className="w-4 h-4 text-emerald-200" /> Analiziraj z AI</>
                   )}
@@ -1166,6 +1162,89 @@ export default function KdoZnaApp() {
                 <div>
                   <div className="font-bold">Vnos ni povezan s popravili ali opravili doma</div>
                   <p className="mt-1 text-red-800">{rejectionWarning}</p>
+                </div>
+              </div>
+            )}
+
+            {/* KORAK 2: DODATNA VPRAŠANJA ZA NATANČNEJŠI IZRAČUN */}
+            {followUpQuestions.length > 0 && (
+              <div className="bg-white rounded-2xl border-2 border-[#235d39]/40 p-5 space-y-5 shadow-sm">
+                <div className="flex items-start gap-3">
+                  <div className="w-8 h-8 rounded-xl bg-[#235d39]/10 text-[#235d39] flex items-center justify-center shrink-0 mt-0.5">
+                    <HelpCircle className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <h2 className="text-base font-bold text-zinc-900">
+                      Še {followUpQuestions.length} hitra vprašanja za natančen izračun
+                    </h2>
+                    <p className="text-xs text-zinc-500 mt-0.5">
+                      Izberite predlagan odgovor ali vpišite svojega, da AI natančno določi količino materiala, ceno in čas.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="space-y-4">
+                  {followUpQuestions.map((q, idx) => (
+                    <div key={idx} className="p-3.5 rounded-xl bg-zinc-50 border border-zinc-200/80 space-y-2.5">
+                      <div className="text-sm font-semibold text-zinc-900">
+                        {idx + 1}. {q.question}
+                      </div>
+
+                      {q.options && q.options.length > 0 && (
+                        <div className="flex flex-wrap gap-1.5">
+                          {q.options.map((opt, optIdx) => {
+                            const isSelected = userAnswers[idx] === opt;
+                            return (
+                              <button
+                                key={optIdx}
+                                type="button"
+                                onClick={() => setUserAnswers((prev) => ({ ...prev, [idx]: opt }))}
+                                className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition ${
+                                  isSelected
+                                    ? 'bg-[#235d39] text-white border-[#235d39]'
+                                    : 'bg-white text-zinc-700 border-zinc-200 hover:border-[#235d39]/50'
+                                }`}
+                              >
+                                {opt}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
+
+                      <input
+                        type="text"
+                        value={userAnswers[idx] || ''}
+                        onChange={(e) => setUserAnswers((prev) => ({ ...prev, [idx]: e.target.value }))}
+                        placeholder="Ali vpišite točnejši podatek..."
+                        className="w-full px-3 py-2 rounded-xl border border-zinc-200 bg-white text-xs focus:border-[#235d39] focus:ring-0"
+                      />
+                    </div>
+                  ))}
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-zinc-100">
+                  <button
+                    type="button"
+                    disabled={analyzing}
+                    onClick={() => handleFollowUpSubmit(true)}
+                    className="text-xs font-medium text-zinc-500 hover:text-zinc-800 underline"
+                  >
+                    Preskoči in pripravi okvirno oceno
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={analyzing}
+                    onClick={() => handleFollowUpSubmit(false)}
+                    className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#235d39] text-white text-sm font-medium hover:bg-[#1b482c] disabled:opacity-50 transition"
+                  >
+                    {analyzing ? (
+                      <><Loader2 className="w-4 h-4 animate-spin" /> Izračunavam...</>
+                    ) : (
+                      <><Sparkles className="w-4 h-4 text-emerald-200" /> Pripravi končni izračun</>
+                    )}
+                  </button>
                 </div>
               </div>
             )}
@@ -1397,7 +1476,7 @@ export default function KdoZnaApp() {
           </div>
         )}
 
-        {/* 2. ZAVIHEK: MOJA POVPRAŠEVANJA (Z MOŽNOSTJO BRISANJA) */}
+        {/* 2. ZAVIHEK: MOJA POVPRAŠEVANJA */}
         {activeTab === 'my_requests' && currentUser && (
           <div className="space-y-4">
             <h1 className="text-xl font-bold">Moja povpraševanja</h1>
@@ -1440,19 +1519,14 @@ export default function KdoZnaApp() {
                           <p className="text-sm text-zinc-600 mt-1 whitespace-pre-line">{req.description}</p>
                         </div>
 
-                        <div className="flex items-start gap-2 shrink-0">
-                          {req.image_url && (
-                            <img src={req.image_url} alt={req.title} className="w-20 h-20 rounded-xl object-cover border border-zinc-200" />
-                          )}
-                          <button
-                            type="button"
-                            onClick={() => handleDeleteRequest(req.id)}
-                            className="p-2 rounded-xl text-zinc-400 hover:text-red-600 hover:bg-red-50 transition"
-                            title="Izbriši povpraševanje"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
-                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteRequest(req.id)}
+                          className="p-2 rounded-xl text-zinc-400 hover:text-red-600 hover:bg-red-50 transition shrink-0"
+                          title="Izbriši povpraševanje"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
                       </div>
 
                       <div className="pt-3 border-t border-zinc-100 space-y-3">
@@ -1548,7 +1622,7 @@ export default function KdoZnaApp() {
           </div>
         )}
 
-        {/* 3. ZAVIHEK: MEDSOSEDSKA POMOČ (Z MOŽNOSTJO BRISANJA PONUDBE) */}
+        {/* 3. ZAVIHEK: MEDSOSEDSKA POMOČ */}
         {activeTab === 'neighbor_feed' && currentUser?.role === 'user' && (
           <div className="space-y-4">
             <div>
@@ -1582,19 +1656,14 @@ export default function KdoZnaApp() {
 
                 return (
                   <div key={req.id} className="bg-white rounded-2xl border border-zinc-200 p-5 space-y-3">
-                    <div className="flex items-start justify-between gap-3">
-                      <div>
-                        <div className="flex items-center gap-2 text-xs text-zinc-500 mb-1">
-                          <UserBadge profile={req.author} />
-                          <span>•</span>
-                          <span className="font-medium text-zinc-700">{req.city}</span>
-                        </div>
-                        <h2 className="text-lg font-bold">{req.title}</h2>
-                        <p className="text-sm text-zinc-600 mt-1 whitespace-pre-line">{req.description}</p>
+                    <div>
+                      <div className="flex items-center gap-2 text-xs text-zinc-500 mb-1">
+                        <UserBadge profile={req.author} />
+                        <span>•</span>
+                        <span className="font-medium text-zinc-700">{req.city}</span>
                       </div>
-                      {req.image_url && (
-                        <img src={req.image_url} alt={req.title} className="w-20 h-20 rounded-xl object-cover border border-zinc-200" />
-                      )}
+                      <h2 className="text-lg font-bold">{req.title}</h2>
+                      <p className="text-sm text-zinc-600 mt-1 whitespace-pre-line">{req.description}</p>
                     </div>
 
                     {myOffer ? (
@@ -1700,7 +1769,7 @@ export default function KdoZnaApp() {
           </div>
         )}
 
-        {/* 4. ZAVIHEK: POVPRAŠEVANJA ZA MOJSTRE (Z MOŽNOSTJO BRISANJA PONUDBE) */}
+        {/* 4. ZAVIHEK: POVPRAŠEVANJA ZA MOJSTRE */}
         {activeTab === 'contractor_feed' && currentUser?.role === 'contractor' && (
           <div className="space-y-4">
             <div>
@@ -1733,25 +1802,20 @@ export default function KdoZnaApp() {
 
                 return (
                   <div key={req.id} className="bg-white rounded-2xl border border-zinc-200 p-5 space-y-3">
-                    <div className="flex items-start justify-between gap-3">
-                      <div>
-                        <div className="flex items-center gap-2 text-xs text-zinc-500 mb-1">
-                          <span className="font-semibold text-[#235d39]">{req.category}</span>
-                          <span>•</span>
-                          <span className="font-medium text-zinc-700">{req.city}</span>
-                          <span>•</span>
-                          <UserBadge profile={req.author} />
-                        </div>
-                        <h2 className="text-lg font-bold">{req.title}</h2>
-                        <p className="text-sm text-zinc-600 mt-1 whitespace-pre-line">{req.description}</p>
-                        {req.ai_analysis?.contractorSummary && (
-                          <div className="mt-2 p-2.5 rounded-lg bg-zinc-50 text-xs text-zinc-600 border border-zinc-100">
-                            <strong>AI povzetek:</strong> {req.ai_analysis.contractorSummary}
-                          </div>
-                        )}
+                    <div>
+                      <div className="flex items-center gap-2 text-xs text-zinc-500 mb-1">
+                        <span className="font-semibold text-[#235d39]">{req.category}</span>
+                        <span>•</span>
+                        <span className="font-medium text-zinc-700">{req.city}</span>
+                        <span>•</span>
+                        <UserBadge profile={req.author} />
                       </div>
-                      {req.image_url && (
-                        <img src={req.image_url} alt={req.title} className="w-24 h-24 rounded-xl object-cover border border-zinc-200 shrink-0" />
+                      <h2 className="text-lg font-bold">{req.title}</h2>
+                      <p className="text-sm text-zinc-600 mt-1 whitespace-pre-line">{req.description}</p>
+                      {req.ai_analysis?.contractorSummary && (
+                        <div className="mt-2 p-2.5 rounded-lg bg-zinc-50 text-xs text-zinc-600 border border-zinc-100">
+                          <strong>AI povzetek:</strong> {req.ai_analysis.contractorSummary}
+                        </div>
                       )}
                     </div>
 

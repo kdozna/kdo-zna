@@ -3,10 +3,10 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { supabase } from '@/lib/supabase';
 import {
-  Sparkles, Wrench, HeartHandshake, HardHat,
+  Sparkles, HeartHandshake, HardHat,
   MapPin, ShieldAlert, CheckCircle2, Star, User, LogOut,
-  Clock, X, Loader2, Bell, Users, CheckCheck, FileText,
-  Settings, ChevronDown, Filter, CheckCircle, AlertTriangle, Trash2, HelpCircle, AlertOctagon, ArrowLeft, ArrowRight
+  Clock, X, Loader2, Bell, CheckCheck, FileText,
+  Settings, ChevronDown, Filter, CheckCircle, AlertTriangle, Trash2, HelpCircle, AlertOctagon, ArrowLeft, ArrowRight, Check
 } from 'lucide-react';
 
 const SLOVENIAN_CITIES = [
@@ -31,11 +31,6 @@ interface Profile {
   created_at: string;
 }
 
-interface MaterialItem {
-  item: string;
-  quantity: string;
-}
-
 interface FollowUpQuestion {
   question: string;
   options: string[];
@@ -45,22 +40,19 @@ interface AIAnalysis {
   isRelevant: boolean;
   rejectionMessage?: string;
   needsFollowUp?: boolean;
-  followUpQuestions?: FollowUpQuestion[];
+  questions?: FollowUpQuestion[];
   title: string;
   category: string;
   riskLevel: 'low' | 'medium' | 'high';
-  riskReason: string;
-  safetyChecklist: string[];
-  diy: {
-    feasible: boolean;
-    difficulty: string;
-    estimatedActiveTime: string;
-    dryingOrTotalTime: string;
-    tools: string[];
-    materials: MaterialItem[];
-    steps: string[];
-    commonMistakes?: string[];
-  };
+  riskReason?: string;
+  safetyChecklist?: string[];
+  difficulty: string;
+  activeTime: string;
+  totalTime: string;
+  tools: string[];
+  materials: string[];
+  steps: string[];
+  commonMistakes?: string[];
   neighborSummary: string;
   contractorSummary: string;
 }
@@ -162,7 +154,10 @@ export default function KdoZnaApp() {
   const [submittedFollowUp, setSubmittedFollowUp] = useState<{ question: string; answer: string }[]>([]);
   const [aiResult, setAiResult] = useState<AIAnalysis | null>(null);
   const [rejectionWarning, setRejectionWarning] = useState<string | null>(null);
-  const [selectedPath, setSelectedPath] = useState<'diy' | 'neighbor' | 'contractor' | 'both' | null>(null);
+
+  // Izbira prejemnikov objave (lahko eden ali oba hkrati)
+  const [publishNeighbors, setPublishNeighbors] = useState(false);
+  const [publishContractors, setPublishContractors] = useState(false);
   const [publishing, setPublishing] = useState(false);
 
   // Seznam vseh oglasov iz baze
@@ -458,7 +453,8 @@ export default function KdoZnaApp() {
     setUserAnswers({});
     setSubmittedFollowUp([]);
     setAiResult(null);
-    setSelectedPath(null);
+    setPublishNeighbors(false);
+    setPublishContractors(false);
 
     try {
       const res = await fetch('/api/analyze', {
@@ -484,15 +480,18 @@ export default function KdoZnaApp() {
         return;
       }
 
-      if (data.needsFollowUp && data.followUpQuestions && data.followUpQuestions.length > 0) {
-        setFollowUpQuestions(data.followUpQuestions);
+      if (data.needsFollowUp && data.questions && data.questions.length > 0) {
+        setFollowUpQuestions(data.questions);
         setCurrentQuestionIdx(0);
       } else {
         if (!currentUser) {
           localStorage.setItem('kdozna_guest_ai_used', 'true');
         }
         setAiResult(data);
-        setSelectedPath(data.riskLevel === 'high' ? 'contractor' : 'diy');
+        if (data.riskLevel === 'high') {
+          setPublishNeighbors(false);
+          setPublishContractors(true);
+        }
       }
     } catch (err) {
       alert('Napaka pri povezavi s strežnikom.');
@@ -516,7 +515,7 @@ export default function KdoZnaApp() {
     }
   }
 
-  // 2. korak: Pošiljanje odgovorov na podvprašanja in priprava končnega tehničnega načrta
+  // 2. korak: Pošiljanje odgovorov na podvprašanja in priprava končnega načrta
   async function handleFollowUpSubmit(skipQuestions = false, finalAnswersMap?: Record<number, string>) {
     setAnalyzing(true);
     const answersSource = finalAnswersMap || userAnswers;
@@ -551,7 +550,10 @@ export default function KdoZnaApp() {
       setFollowUpQuestions([]);
       setCurrentQuestionIdx(0);
       setAiResult(data);
-      setSelectedPath(data.riskLevel === 'high' ? 'contractor' : 'diy');
+      if (data.riskLevel === 'high') {
+        setPublishNeighbors(false);
+        setPublishContractors(true);
+      }
     } catch (err) {
       alert('Napaka pri povezavi s strežnikom.');
     } finally {
@@ -559,13 +561,28 @@ export default function KdoZnaApp() {
     }
   }
 
-  // Objava oglasa v bazo
-  async function handlePublishRequest(level: 'neighbor' | 'contractor' | 'both') {
+  // Objava oglasa v bazo glede na izbrana gumba (sosedje, mojstri ali oba)
+  async function handlePublishSelected() {
     if (!currentUser) {
       setShowAuthModal(true);
       return;
     }
     if (!aiResult) return;
+
+    const effectiveNeighbors = aiResult.riskLevel === 'high' ? false : publishNeighbors;
+    const effectiveContractors = publishContractors;
+
+    if (!effectiveNeighbors && !effectiveContractors) {
+      alert('Izberite vsaj eno možnost objave (Sosedje ali Mojstri).');
+      return;
+    }
+
+    const level: 'neighbor' | 'contractor' | 'both' =
+      effectiveNeighbors && effectiveContractors
+        ? 'both'
+        : effectiveNeighbors
+        ? 'neighbor'
+        : 'contractor';
 
     setPublishing(true);
     try {
@@ -622,7 +639,8 @@ export default function KdoZnaApp() {
       setUserAnswers({});
       setSubmittedFollowUp([]);
       setAiResult(null);
-      setSelectedPath(null);
+      setPublishNeighbors(false);
+      setPublishContractors(false);
       await fetchAllData();
       await fetchNotifications(currentUser.id);
       setActiveTab('my_requests');
@@ -1135,7 +1153,7 @@ export default function KdoZnaApp() {
             <div>
               <h1 className="text-2xl font-bold tracking-tight">Kaj je treba popraviti ali urediti?</h1>
               <p className="text-sm text-zinc-500 mt-1">
-                Opišite težavo ali projekt. AI vam bo postavil nekaj hitrih vprašanj za natančnejšo sliko, nato pa pripravil popis materiala, orodja in navodila ali vas povezal s sosedi in mojstri.
+                Opišite težavo ali projekt. AI vas bo vprašal še za nekaj mer, nato pa takoj pripravil navodila, popis materiala in možnost objave sosedom ali mojstrom.
               </p>
             </div>
 
@@ -1194,7 +1212,6 @@ export default function KdoZnaApp() {
 
               return (
                 <div className="bg-white rounded-2xl border-2 border-[#235d39]/40 p-5 space-y-5 shadow-sm">
-                  {/* GLAVA Z NAPREDKOM */}
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2.5">
                       <div className="w-8 h-8 rounded-xl bg-[#235d39]/10 text-[#235d39] flex items-center justify-center shrink-0">
@@ -1210,7 +1227,6 @@ export default function KdoZnaApp() {
                       </div>
                     </div>
 
-                    {/* ČRTICE NAPREDKA */}
                     <div className="flex items-center gap-1">
                       {followUpQuestions.map((_, i) => (
                         <span
@@ -1223,7 +1239,6 @@ export default function KdoZnaApp() {
                     </div>
                   </div>
 
-                  {/* TRENUTNO VPRAŠANJE */}
                   <div className="p-4 rounded-xl bg-zinc-50 border border-zinc-200/80 space-y-3">
                     <div className="text-base font-bold text-zinc-900">
                       {currentQ.question}
@@ -1272,7 +1287,6 @@ export default function KdoZnaApp() {
                     </div>
                   </div>
 
-                  {/* NAVIGACIJSKI GUMBI */}
                   <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-zinc-100">
                     <div className="flex items-center gap-3">
                       {currentQuestionIdx > 0 && (
@@ -1314,10 +1328,11 @@ export default function KdoZnaApp() {
               );
             })()}
 
-            {/* KONČNI AI TEHNIČNI NAČRT IN IZBIRA POTI */}
-            {aiResult && aiResult.diy && (
-              <div className="space-y-4">
-                <div className="bg-white rounded-2xl border border-zinc-200 p-5 space-y-5">
+            {/* KONČNI AI REZULTAT: DIY NAVODILA ODPRTA PO DEFAULTU + DVA GUMBA ZA OBJAVO */}
+            {aiResult && aiResult.steps && (
+              <div className="space-y-5">
+                <div className="bg-white rounded-2xl border border-zinc-200 p-5 space-y-5 shadow-sm">
+                  {/* GLAVA IN KATEGORIJA NEVARNOSTI */}
                   <div className="flex items-start justify-between gap-4">
                     <div>
                       <span className="text-xs font-semibold uppercase tracking-wider text-[#235d39]">
@@ -1363,7 +1378,7 @@ export default function KdoZnaApp() {
                             : 'VARNOSTNI UKREPI PRED ZAČETKOM'}
                         </span>
                       </div>
-                      <p className="text-xs leading-relaxed">{aiResult.riskReason}</p>
+                      {aiResult.riskReason && <p className="text-xs leading-relaxed">{aiResult.riskReason}</p>}
                       {aiResult.safetyChecklist && aiResult.safetyChecklist.length > 0 && (
                         <ul className="list-disc list-inside text-xs space-y-1 pt-1 font-medium">
                           {aiResult.safetyChecklist.map((item, idx) => (
@@ -1374,178 +1389,174 @@ export default function KdoZnaApp() {
                     </div>
                   )}
 
-                  {/* HITRI PREGLED ZAHTEVNOSTI IN ČASA */}
+                  {/* ZAHTEVNOST IN ČAS */}
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                     <div className="p-3 rounded-xl bg-zinc-50 border border-zinc-100">
                       <div className="text-[11px] text-zinc-500">Zahtevnost izvedbe</div>
-                      <div className="text-sm font-bold text-zinc-900 mt-0.5">{aiResult.diy.difficulty}</div>
+                      <div className="text-sm font-bold text-zinc-900 mt-0.5">{aiResult.difficulty}</div>
                     </div>
                     <div className="p-3 rounded-xl bg-zinc-50 border border-zinc-100">
                       <div className="text-[11px] text-zinc-500">Aktivno delo</div>
-                      <div className="text-sm font-bold text-zinc-900 mt-0.5">{aiResult.diy.estimatedActiveTime}</div>
+                      <div className="text-sm font-bold text-zinc-900 mt-0.5">{aiResult.activeTime}</div>
                     </div>
                     <div className="p-3 rounded-xl bg-zinc-50 border border-zinc-100">
                       <div className="text-[11px] text-zinc-500">Skupni čas (s sušenjem)</div>
-                      <div className="text-sm font-bold text-zinc-900 mt-0.5">{aiResult.diy.dryingOrTotalTime}</div>
+                      <div className="text-sm font-bold text-zinc-900 mt-0.5">{aiResult.totalTime}</div>
                     </div>
                   </div>
 
-                  {/* 4 KARTICE IZBIR */}
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-1">
-                    <button
-                      onClick={() => setSelectedPath('diy')}
-                      className={`p-3.5 rounded-xl border text-left transition ${
-                        selectedPath === 'diy' ? 'border-[#235d39] bg-[#235d39]/5 ring-1 ring-[#235d39]' : 'border-zinc-200 hover:border-zinc-300'
-                      }`}
-                    >
-                      <Wrench className="w-5 h-5 text-zinc-700 mb-1.5" />
-                      <div className="font-semibold text-sm">
-                        {aiResult.riskLevel === 'high' ? 'Priprava na mojstra' : 'Popravi sam (DIY)'}
+                  {/* DIY NAVODILA (VEDNO PRIKAZANA PO DEFAULTU) */}
+                  <div className="pt-2 space-y-5 text-sm">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <div className="bg-zinc-50 p-4 rounded-xl border border-zinc-100">
+                        <div className="font-bold text-zinc-900 mb-2">Potrebno orodje:</div>
+                        <ul className="list-disc list-inside text-zinc-700 space-y-1.5 text-xs">
+                          {(aiResult.tools || []).map((t, i) => <li key={i}>{t}</li>)}
+                        </ul>
                       </div>
-                      <div className="text-xs text-zinc-500 mt-0.5">Material, orodje & koraki</div>
-                    </button>
-
-                    <button
-                      disabled={aiResult.riskLevel === 'high'}
-                      onClick={() => setSelectedPath('neighbor')}
-                      className={`p-3.5 rounded-xl border text-left transition ${
-                        aiResult.riskLevel === 'high'
-                          ? 'opacity-40 cursor-not-allowed bg-zinc-50 border-zinc-200'
-                          : selectedPath === 'neighbor'
-                          ? 'border-[#235d39] bg-[#235d39]/5 ring-1 ring-[#235d39]'
-                          : 'border-zinc-200 hover:border-zinc-300'
-                      }`}
-                    >
-                      <HeartHandshake className="w-5 h-5 text-[#235d39] mb-1.5" />
-                      <div className="font-semibold text-sm">Samo sosedje</div>
-                      <div className="text-xs text-zinc-500 mt-0.5">
-                        {aiResult.riskLevel === 'high' ? 'Zaklenjeno zaradi varnosti' : 'Brezplačna pomoč'}
+                      <div className="bg-zinc-50 p-4 rounded-xl border border-zinc-100">
+                        <div className="font-bold text-zinc-900 mb-2">Potreben material:</div>
+                        <ul className="list-disc list-inside text-zinc-700 space-y-1.5 text-xs">
+                          {(aiResult.materials || []).map((m, i) => <li key={i}>{m}</li>)}
+                        </ul>
                       </div>
-                    </button>
+                    </div>
 
-                    <button
-                      onClick={() => setSelectedPath('contractor')}
-                      className={`p-3.5 rounded-xl border text-left transition ${
-                        selectedPath === 'contractor' ? 'border-[#235d39] bg-[#235d39]/5 ring-1 ring-[#235d39]' : 'border-zinc-200 hover:border-zinc-300'
-                      }`}
-                    >
-                      <HardHat className="w-5 h-5 text-amber-600 mb-1.5" />
-                      <div className="font-semibold text-sm">Samo mojstri</div>
-                      <div className="text-xs text-zinc-500 mt-0.5">Ponudbe podjetij</div>
-                    </button>
-
-                    <button
-                      disabled={aiResult.riskLevel === 'high'}
-                      onClick={() => setSelectedPath('both')}
-                      className={`p-3.5 rounded-xl border text-left transition ${
-                        aiResult.riskLevel === 'high'
-                          ? 'opacity-40 cursor-not-allowed bg-zinc-50 border-zinc-200'
-                          : selectedPath === 'both'
-                          ? 'border-[#235d39] bg-[#235d39]/5 ring-1 ring-[#235d39]'
-                          : 'border-zinc-200 hover:border-zinc-300'
-                      }`}
-                    >
-                      <Users className="w-5 h-5 text-[#235d39] mb-1.5" />
-                      <div className="font-semibold text-sm">Sosedje + Mojstri</div>
-                      <div className="text-xs text-zinc-500 mt-0.5">
-                        {aiResult.riskLevel === 'high' ? 'Zaklenjeno zaradi varnosti' : 'Objavi obojim hkrati'}
+                    <div>
+                      <div className="font-bold text-zinc-900 mb-2.5">
+                        {aiResult.riskLevel === 'high' ? 'Kaj narediti do prihoda mojstra:' : 'Navodila za izvedbo (korak za korakom):'}
                       </div>
-                    </button>
+                      <ol className="list-decimal list-inside space-y-2.5 text-zinc-700 text-xs sm:text-sm leading-relaxed">
+                        {(aiResult.steps || []).map((s, i) => <li key={i}>{s}</li>)}
+                      </ol>
+                    </div>
+
+                    {aiResult.commonMistakes && aiResult.commonMistakes.length > 0 && (
+                      <div className="p-4 rounded-xl bg-amber-50/70 border border-amber-200/80 space-y-2">
+                        <div className="flex items-center gap-2 font-bold text-amber-950 text-xs sm:text-sm">
+                          <AlertOctagon className="w-4 h-4 text-amber-600 shrink-0" />
+                          <span>Na kaj paziti (pogoste napake):</span>
+                        </div>
+                        <ul className="list-disc list-inside text-xs text-amber-900 space-y-1.5">
+                          {aiResult.commonMistakes.map((mistake, idx) => (
+                            <li key={idx}>{mistake}</li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
                   </div>
 
-                  {/* PODROBNOSTI IZBRANE POTI */}
-                  {selectedPath === 'diy' && (
-                    <div className="pt-4 border-t border-zinc-100 space-y-5 text-sm">
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                        <div className="bg-zinc-50 p-4 rounded-xl border border-zinc-100">
-                          <div className="font-bold text-zinc-900 mb-2">Potrebno orodje in oprema:</div>
-                          <ul className="list-disc list-inside text-zinc-700 space-y-1.5 text-xs">
-                            {(aiResult.diy.tools || []).map((t, i) => <li key={i}>{t}</li>)}
-                          </ul>
-                        </div>
-                        <div className="bg-zinc-50 p-4 rounded-xl border border-zinc-100">
-                          <div className="font-bold text-zinc-900 mb-2">Natančen popis materiala:</div>
-                          <ul className="space-y-2 text-xs">
-                            {(aiResult.diy.materials || []).map((m, i) => (
-                              <li key={i} className="flex items-start justify-between gap-2 text-zinc-700 border-b border-zinc-200/60 pb-1.5 last:border-0 last:pb-0">
-                                <span>• {m.item}</span>
-                                <span className="font-semibold text-[#235d39] shrink-0 text-right">{m.quantity}</span>
-                              </li>
-                            ))}
-                          </ul>
-                        </div>
-                      </div>
+                  {/* SPODNJA SEKCIJA: DVA GUMBA ZA OBJAVO (MOŽNO OZNAČITI ENEGA ALI OBA) */}
+                  <div className="pt-5 border-t border-zinc-200 space-y-4">
+                    <div>
+                      <h3 className="text-base font-bold text-zinc-900">
+                        Potrebujete pomoč pri izvedbi?
+                      </h3>
+                      <p className="text-xs text-zinc-500 mt-0.5">
+                        Označite eno ali <strong>obe možnosti hkrati</strong>, če želite težavo objaviti sosedom in/ali mojstrom v kraju {city}:
+                      </p>
+                    </div>
 
-                      <div>
-                        <div className="font-bold text-zinc-900 mb-2.5">
-                          {aiResult.riskLevel === 'high' ? 'Kaj narediti do prihoda mojstra:' : 'Podrobni koraki izvedbe:'}
-                        </div>
-                        <ol className="list-decimal list-inside space-y-2.5 text-zinc-700 text-xs sm:text-sm leading-relaxed">
-                          {(aiResult.diy.steps || []).map((s, i) => <li key={i}>{s}</li>)}
-                        </ol>
-                      </div>
-
-                      {aiResult.diy.commonMistakes && aiResult.diy.commonMistakes.length > 0 && (
-                        <div className="p-4 rounded-xl bg-amber-50/70 border border-amber-200/80 space-y-2">
-                          <div className="flex items-center gap-2 font-bold text-amber-950 text-xs sm:text-sm">
-                            <AlertOctagon className="w-4 h-4 text-amber-600 shrink-0" />
-                            <span>Najpogostejše napake, ki se jim izognite:</span>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      {/* GUMB 1: OBJAVI SOSEDOM */}
+                      <button
+                        type="button"
+                        disabled={aiResult.riskLevel === 'high'}
+                        onClick={() => setPublishNeighbors(!publishNeighbors)}
+                        className={`p-4 rounded-xl border-2 text-left transition flex items-start justify-between gap-3 ${
+                          aiResult.riskLevel === 'high'
+                            ? 'opacity-40 cursor-not-allowed bg-zinc-50 border-zinc-200'
+                            : publishNeighbors
+                            ? 'border-[#235d39] bg-[#235d39]/5'
+                            : 'border-zinc-200 hover:border-zinc-300 bg-white'
+                        }`}
+                      >
+                        <div className="flex items-start gap-3">
+                          <HeartHandshake className="w-5 h-5 text-[#235d39] shrink-0 mt-0.5" />
+                          <div>
+                            <div className="font-bold text-sm text-zinc-900">Objavi sosedom</div>
+                            <div className="text-xs text-zinc-500 mt-0.5">
+                              {aiResult.riskLevel === 'high'
+                                ? 'Zaklenjeno zaradi visokega tveganja'
+                                : 'Brezplačna medsosedska pomoč'}
+                            </div>
                           </div>
-                          <ul className="list-disc list-inside text-xs text-amber-900 space-y-1.5">
-                            {aiResult.diy.commonMistakes.map((mistake, idx) => (
-                              <li key={idx}>{mistake}</li>
-                            ))}
-                          </ul>
                         </div>
-                      )}
-                    </div>
-                  )}
+                        <div
+                          className={`w-5 h-5 rounded-md border flex items-center justify-center shrink-0 mt-0.5 ${
+                            publishNeighbors && aiResult.riskLevel !== 'high'
+                              ? 'bg-[#235d39] border-[#235d39] text-white'
+                              : 'border-zinc-300 bg-white'
+                          }`}
+                        >
+                          {publishNeighbors && aiResult.riskLevel !== 'high' && <Check className="w-3.5 h-3.5" />}
+                        </div>
+                      </button>
 
-                  {selectedPath === 'neighbor' && (
-                    <div className="pt-4 border-t border-zinc-100 space-y-3">
-                      <p className="text-sm text-zinc-600">
-                        <strong>AI opis za sosede v kraju {city}:</strong> {aiResult.neighborSummary}
-                      </p>
+                      {/* GUMB 2: OBJAVI MOJSTROM */}
                       <button
-                        onClick={() => handlePublishRequest('neighbor')}
-                        disabled={publishing}
-                        className="w-full py-2.5 rounded-xl bg-[#235d39] text-white font-medium text-sm hover:bg-[#1b482c] transition"
+                        type="button"
+                        onClick={() => setPublishContractors(!publishContractors)}
+                        className={`p-4 rounded-xl border-2 text-left transition flex items-start justify-between gap-3 ${
+                          publishContractors
+                            ? 'border-[#235d39] bg-[#235d39]/5'
+                            : 'border-zinc-200 hover:border-zinc-300 bg-white'
+                        }`}
                       >
-                        {publishing ? 'Objavljam...' : currentUser ? 'Objavi prošnjo za sosedsko pomoč' : 'Prijavi se in objavi prošnjo'}
+                        <div className="flex items-start gap-3">
+                          <HardHat className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
+                          <div>
+                            <div className="font-bold text-sm text-zinc-900">Objavi mojstrom</div>
+                            <div className="text-xs text-zinc-500 mt-0.5">
+                              Zberi ponudbe preverjenih izvajalcev
+                            </div>
+                          </div>
+                        </div>
+                        <div
+                          className={`w-5 h-5 rounded-md border flex items-center justify-center shrink-0 mt-0.5 ${
+                            publishContractors
+                              ? 'bg-[#235d39] border-[#235d39] text-white'
+                              : 'border-zinc-300 bg-white'
+                          }`}
+                        >
+                          {publishContractors && <Check className="w-3.5 h-3.5" />}
+                        </div>
                       </button>
                     </div>
-                  )}
 
-                  {selectedPath === 'contractor' && (
-                    <div className="pt-4 border-t border-zinc-100 space-y-3">
-                      <p className="text-sm text-zinc-600">
-                        <strong>Tehnični povzetek za mojstre:</strong> {aiResult.contractorSummary}
-                      </p>
-                      <button
-                        onClick={() => handlePublishRequest('contractor')}
-                        disabled={publishing}
-                        className="w-full py-2.5 rounded-xl bg-[#235d39] text-white font-medium text-sm hover:bg-[#1b482c] transition"
-                      >
-                        {publishing ? 'Pošiljam...' : currentUser ? 'Pošlji povpraševanje mojstrom' : 'Prijavi se in pošlji povpraševanje'}
-                      </button>
-                    </div>
-                  )}
+                    {/* PREDHODNI POVZETEK IN GLAVNI GUMB ZA OBJAVO */}
+                    {(publishNeighbors || publishContractors) && (
+                      <div className="p-4 rounded-xl bg-zinc-50 border border-zinc-200/80 space-y-3">
+                        {publishNeighbors && aiResult.riskLevel !== 'high' && (
+                          <div className="text-xs text-zinc-700">
+                            <strong className="text-[#235d39]">Opis za sosede:</strong> {aiResult.neighborSummary}
+                          </div>
+                        )}
+                        {publishContractors && (
+                          <div className="text-xs text-zinc-700">
+                            <strong className="text-zinc-900">Povzetek za mojstre:</strong> {aiResult.contractorSummary}
+                          </div>
+                        )}
 
-                  {selectedPath === 'both' && (
-                    <div className="pt-4 border-t border-zinc-100 space-y-3">
-                      <div className="p-3 rounded-xl bg-[#235d39]/5 text-xs text-zinc-800 space-y-1 border border-[#235d39]/20">
-                        <div><strong>Za sosede:</strong> {aiResult.neighborSummary}</div>
-                        <div><strong>Za mojstre:</strong> {aiResult.contractorSummary}</div>
+                        <button
+                          type="button"
+                          onClick={handlePublishSelected}
+                          disabled={publishing}
+                          className="w-full py-3 rounded-xl bg-[#235d39] text-white font-semibold text-sm hover:bg-[#1b482c] transition shadow-xs"
+                        >
+                          {publishing
+                            ? 'Objavljam povpraševanje...'
+                            : !currentUser
+                            ? 'Prijavi se in objavi'
+                            : publishNeighbors && publishContractors
+                            ? 'Objavi povpraševanje sosedom in mojstrom'
+                            : publishNeighbors
+                            ? 'Objavi prošnjo sosedom'
+                            : 'Pošlji povpraševanje mojstrom'}
+                        </button>
                       </div>
-                      <button
-                        onClick={() => handlePublishRequest('both')}
-                        disabled={publishing}
-                        className="w-full py-2.5 rounded-xl bg-[#235d39] text-white font-medium text-sm hover:bg-[#1b482c] transition"
-                      >
-                        {publishing ? 'Objavljam...' : currentUser ? 'Objavi hkrati sosedom in mojstrom' : 'Prijavi se in objavi obojim'}
-                      </button>
-                    </div>
-                  )}
+                    )}
+                  </div>
                 </div>
               </div>
             )}
@@ -1890,7 +1901,7 @@ export default function KdoZnaApp() {
                       <p className="text-sm text-zinc-600 mt-1 whitespace-pre-line">{req.description}</p>
                       {req.ai_analysis?.contractorSummary && (
                         <div className="mt-2 p-2.5 rounded-lg bg-zinc-50 text-xs text-zinc-600 border border-zinc-100">
-                          <strong>AI tehnični povzetek:</strong> {req.ai_analysis.contractorSummary}
+                          <strong>AI povzetek:</strong> {req.ai_analysis.contractorSummary}
                         </div>
                       )}
                     </div>

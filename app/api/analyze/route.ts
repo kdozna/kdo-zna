@@ -1,7 +1,6 @@
 import { NextResponse } from 'next/server';
 import { GoogleGenAI, Type } from '@google/genai';
 
-// Rate limiter: največ 50 zahtevkov na IP na uro
 const rateLimitMap = new Map<string, { count: number; resetTime: number }>();
 
 function checkRateLimit(ip: string): boolean {
@@ -17,29 +16,6 @@ function checkRateLimit(ip: string): boolean {
   if (record.count >= maxRequests) return false;
   record.count += 1;
   return true;
-}
-
-// Varno branje JSON-a (odstrani morebitne markdown oznake ali odrezan konec)
-function safeParseJson(rawText: string) {
-  let cleaned = rawText.trim();
-  if (cleaned.startsWith('```')) {
-    cleaned = cleaned.replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/, '').trim();
-  }
-  try {
-    return JSON.parse(cleaned);
-  } catch {
-    // Če se je niz odrezal na koncu, poskusimo zapreti odprte narekovaje in oklepaje
-    let repaired = cleaned;
-    const quoteCount = (repaired.match(/(?<!\\)"/g) || []).length;
-    if (quoteCount % 2 !== 0) {
-      repaired += '"';
-    }
-    const openBrackets = (repaired.match(/\[/g) || []).length - (repaired.match(/\]/g) || []).length;
-    const openBraces = (repaired.match(/\{/g) || []).length - (repaired.match(/\}/g) || []).length;
-    if (openBrackets > 0) repaired += ']'.repeat(openBrackets);
-    if (openBraces > 0) repaired += '}'.repeat(openBraces);
-    return JSON.parse(repaired);
-  }
 }
 
 export async function POST(req: Request) {
@@ -65,22 +41,19 @@ export async function POST(req: Request) {
     const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
     const hasAnswers = Array.isArray(followUpAnswers) && followUpAnswers.length > 0;
 
-    // 1. FAZA: Hitro preverjanje ustreznosti + 3 kratka diagnostična vprašanja
+    // 1. KORAK: Preverjanje ustreznosti + kratka vprašanja za kristalizacijo problema
     if (!hasAnswers) {
-      const triagePrompt = `Si slovenski mojster na platformi kdo zna?.
-Preveri opis uporabnika:
-1. Če NI povezan z domom, stanovanjem, hišo, vrtom, okolico, popravili, montažo, inštalacijami, vozili ali selitvijo, vrni isRelevant: false in vljudno pojasnilo v rejectionMessage.
-2. Če gre za nevarno strokovno delo (glavna elektro omarica, plin, nosilne stene, streha, azbest), vrni isRelevant: true, needsFollowUp: false.
-3. Če je opis že popolnoma natančen z vsemi merami in materiali, vrni isRelevant: true, needsFollowUp: false.
-4. Sicer vrni isRelevant: true, needsFollowUp: true in pripravi natanko 3 kratka, konkretna tehnična vprašanja z 3 kratkimi možnostmi odgovora za vsako.`;
+      const qPrompt = `Si slovenski mojster na platformi kdo zna?.
+1. Če opis NI povezan z domom, stanovanjem, hišo, vrtom, okolico, popravili, montažo, inštalacijami, vozili ali selitvijo, vrni isRelevant: false in v rejectionMessage vljudno pojasni, da je platforma namenjena popravilom in opravilom doma.
+2. Če gre za nevarno delo (glavna elektro omarica, plin, nosilne stene, streha, azbest), vrni isRelevant: true, needsFollowUp: false.
+3. Če opis že vsebuje točne mere in materiale, vrni isRelevant: true, needsFollowUp: false.
+4. Sicer vrni isRelevant: true, needsFollowUp: true in 3 kratka, konkretna tehnična vprašanja (mere, material podlage, stanje) z 3 kratkimi možnostmi odgovora.`;
 
-      const triageResponse = await ai.models.generateContent({
+      const qRes = await ai.models.generateContent({
         model: 'gemini-3.5-flash-lite',
-        contents: [`Opis uporabnika: ${description}`],
+        contents: [`Opis: ${description}`],
         config: {
-          systemInstruction: triagePrompt,
-          temperature: 0.2,
-          maxOutputTokens: 1500,
+          systemInstruction: qPrompt,
           responseMimeType: 'application/json',
           responseSchema: {
             type: Type.OBJECT,
@@ -88,7 +61,7 @@ Preveri opis uporabnika:
               isRelevant: { type: Type.BOOLEAN },
               rejectionMessage: { type: Type.STRING },
               needsFollowUp: { type: Type.BOOLEAN },
-              followUpQuestions: {
+              questions: {
                 type: Type.ARRAY,
                 items: {
                   type: Type.OBJECT,
@@ -105,36 +78,30 @@ Preveri opis uporabnika:
         },
       });
 
-      const triageData = safeParseJson(triageResponse.text || '{}');
-      if (triageData.isRelevant === false || triageData.needsFollowUp === true) {
-        return NextResponse.json(triageData);
+      const qData = JSON.parse(qRes.text || '{}');
+      if (qData.isRelevant === false || qData.needsFollowUp === true) {
+        return NextResponse.json(qData);
       }
     }
 
-    // 2. FAZA: Generiranje končnega tehničnega načrta
+    // 2. KORAK: Ravna, hitra JSON shema za končni tehnični načrt (brez cen)
     const planPrompt = `Si izkušen slovenski mojster na platformi kdo zna?. Pripravi jedrnat, natančen tehnični načrt v slovenščini (BREZ cen v evrih).
-- Varnostne stopnje: "low" (varno), "medium" (elektrika/vtičnice, vrtanje v steno, lestev, kotna brusilka -> izpolni safetyChecklist), "high" (glavna omarica, plin, nosilne stene, streha -> v steps navedi le zavarovanje do prihoda mojstra).
-- Orodje: 3–6 kosov.
-- Material: 3–7 postavk z natančno količino/dimenzijo (brez cen).
-- Koraki: 4–6 jasnih, konkretnih korakov izvedbe (po 1–2 kratka stavka na korak).
-- Pogoste napake: 2–3 kratka opozorila.
-- neighborSummary in contractorSummary: 1–2 jedrnata stavka z vsemi tehničnimi podatki.`;
+- riskLevel: "low" (varno), "medium" (elektrika/vtičnice, vrtanje v steno, lestev, kotna brusilka -> izpolni safetyChecklist), "high" (glavna omarica, plin, nosilne stene, streha -> v steps navedi le zavarovanje do prihoda mojstra).
+- tools: 3 do 6 kosov orodja.
+- materials: 3 do 6 postavk materiala z natančno količino (npr. "Disperzijska barva Jupol – cca. 5 L").
+- steps: 4 do 6 jasnih korakov izvedbe (1 do 2 kratka stavka na korak).
+- commonMistakes: 2 do 3 kratka opozorila.
+- neighborSummary in contractorSummary: 1 do 2 jedrnata stavka z vsemi tehničnimi podatki.`;
 
-    const formattedAnswers = hasAnswers
-      ? followUpAnswers
-          .map((qa: { question: string; answer: string }) => `- ${qa.question}: ${qa.answer}`)
-          .join('\n')
-      : 'Brez dodatnih vprašanj.';
+    const answersText = hasAnswers
+      ? followUpAnswers.map((qa: { question: string; answer: string }) => `- ${qa.question}: ${qa.answer}`).join('\n')
+      : 'Ni dodatnih podatkov.';
 
-    const planResponse = await ai.models.generateContent({
+    const planRes = await ai.models.generateContent({
       model: 'gemini-3.5-flash-lite',
-      contents: [
-        `Opis projekta: ${description}\nDodatni podatki:\n${formattedAnswers}`,
-      ],
+      contents: [`Projekt: ${description}\nPodrobnosti:\n${answersText}`],
       config: {
         systemInstruction: planPrompt,
-        temperature: 0.2,
-        maxOutputTokens: 4096,
         responseMimeType: 'application/json',
         responseSchema: {
           type: Type.OBJECT,
@@ -144,39 +111,22 @@ Preveri opis uporabnika:
             riskLevel: { type: Type.STRING, enum: ['low', 'medium', 'high'] },
             riskReason: { type: Type.STRING },
             safetyChecklist: { type: Type.ARRAY, items: { type: Type.STRING } },
-            diy: {
-              type: Type.OBJECT,
-              properties: {
-                feasible: { type: Type.BOOLEAN },
-                difficulty: { type: Type.STRING },
-                estimatedActiveTime: { type: Type.STRING },
-                dryingOrTotalTime: { type: Type.STRING },
-                tools: { type: Type.ARRAY, items: { type: Type.STRING } },
-                materials: {
-                  type: Type.ARRAY,
-                  items: {
-                    type: Type.OBJECT,
-                    properties: {
-                      item: { type: Type.STRING },
-                      quantity: { type: Type.STRING },
-                    },
-                    required: ['item', 'quantity'],
-                  },
-                },
-                steps: { type: Type.ARRAY, items: { type: Type.STRING } },
-                commonMistakes: { type: Type.ARRAY, items: { type: Type.STRING } },
-              },
-              required: ['feasible', 'difficulty', 'estimatedActiveTime', 'dryingOrTotalTime', 'tools', 'materials', 'steps'],
-            },
+            difficulty: { type: Type.STRING },
+            activeTime: { type: Type.STRING },
+            totalTime: { type: Type.STRING },
+            tools: { type: Type.ARRAY, items: { type: Type.STRING } },
+            materials: { type: Type.ARRAY, items: { type: Type.STRING } },
+            steps: { type: Type.ARRAY, items: { type: Type.STRING } },
+            commonMistakes: { type: Type.ARRAY, items: { type: Type.STRING } },
             neighborSummary: { type: Type.STRING },
             contractorSummary: { type: Type.STRING },
           },
-          required: ['title', 'category', 'riskLevel', 'diy', 'neighborSummary', 'contractorSummary'],
+          required: ['title', 'category', 'riskLevel', 'difficulty', 'activeTime', 'totalTime', 'tools', 'materials', 'steps', 'neighborSummary', 'contractorSummary'],
         },
       },
     });
 
-    const planData = safeParseJson(planResponse.text || '{}');
+    const planData = JSON.parse(planRes.text || '{}');
     return NextResponse.json({
       isRelevant: true,
       needsFollowUp: false,

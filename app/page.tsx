@@ -15,6 +15,28 @@ const SLOVENIAN_CITIES = [
   'Oplotnica', 'Domžale', 'Kamnik', 'Škofja Loka', 'Izola', 'Postojna', 'Slovenj Gradec'
 ];
 
+// Koordinate slovenskih krajev na SVG zemljevidu (viewBox 0 0 600 400)
+const CITY_COORDINATES: Record<string, { x: number; y: number }> = {
+  'Koper': { x: 112, y: 318 },
+  'Izola': { x: 96, y: 314 },
+  'Nova Gorica': { x: 108, y: 238 },
+  'Postojna': { x: 175, y: 278 },
+  'Škofja Loka': { x: 215, y: 185 },
+  'Kranj': { x: 228, y: 162 },
+  'Ljubljana': { x: 256, y: 212 },
+  'Domžale': { x: 275, y: 194 },
+  'Kamnik': { x: 272, y: 172 },
+  'Novo mesto': { x: 335, y: 274 },
+  'Slovenj Gradec': { x: 332, y: 112 },
+  'Velenje': { x: 342, y: 142 },
+  'Celje': { x: 368, y: 178 },
+  'Oplotnica': { x: 404, y: 152 },
+  'Slovenska Bistrica': { x: 422, y: 148 },
+  'Maribor': { x: 438, y: 108 },
+  'Ptuj': { x: 472, y: 136 },
+  'Murska Sobota': { x: 525, y: 68 },
+};
+
 interface Profile {
   id: string;
   email: string;
@@ -154,6 +176,9 @@ export default function KdoZnaApp() {
   const [submittedFollowUp, setSubmittedFollowUp] = useState<{ question: string; answer: string }[]>([]);
   const [aiResult, setAiResult] = useState<AIAnalysis | null>(null);
   const [rejectionWarning, setRejectionWarning] = useState<string | null>(null);
+
+  // Izbrano mesto na zemljevidu za hiter ogled
+  const [hoveredMapCity, setHoveredMapCity] = useState<string | null>(null);
 
   // Izbira prejemnikov objave (lahko eden ali oba hkrati)
   const [publishNeighbors, setPublishNeighbors] = useState(false);
@@ -923,6 +948,197 @@ export default function KdoZnaApp() {
     );
   }
 
+  // KOMPONENTA: INTERAKTIVNI ZEMLJEVID SLOVENIJE S KROGCI SOSEDOV IN MOJSTROV
+  function SloveniaCommunityMap() {
+    const profilesList = Object.values(allProfiles);
+    const totalNeighbors = profilesList.filter((p) => p.role === 'user' && p.available_for_neighbor_help).length;
+    const totalContractors = profilesList.filter((p) => p.role === 'contractor').length;
+
+    const cityStats: Record<string, { neighbors: number; contractors: number }> = {};
+    SLOVENIAN_CITIES.forEach((c) => {
+      cityStats[c] = { neighbors: 0, contractors: 0 };
+    });
+
+    profilesList.forEach((p) => {
+      if (!cityStats[p.city]) {
+        cityStats[p.city] = { neighbors: 0, contractors: 0 };
+      }
+      if (p.role === 'contractor') {
+        cityStats[p.city].contractors += 1;
+      } else if (p.role === 'user' && p.available_for_neighbor_help) {
+        cityStats[p.city].neighbors += 1;
+      }
+    });
+
+    // Izračun polmera krogca glede na število uporabnikov (min 10px, max 24px)
+    const getRadius = (count: number) => Math.min(24, 10 + Math.sqrt(count) * 4.5);
+
+    const activeStats = hoveredMapCity ? cityStats[hoveredMapCity] : null;
+
+    return (
+      <div className="bg-white rounded-2xl border border-zinc-200 p-5 space-y-4 shadow-xs">
+        <div className="text-center space-y-1.5">
+          <h2 className="text-base sm:text-lg font-bold text-zinc-900 leading-snug">
+            Poiščite pomoč{' '}
+            <span className="text-[#235d39] underline decoration-[#235d39]/30 underline-offset-4">
+              {totalNeighbors} {totalNeighbors === 1 ? 'soseda' : totalNeighbors === 2 ? 'sosedov' : 'sosedov'}
+            </span>{' '}
+            ali{' '}
+            <span className="text-amber-600 underline decoration-amber-600/30 underline-offset-4">
+              {totalContractors} {totalContractors === 1 ? 'mojstra' : totalContractors === 2 ? 'mojstrov' : 'mojstrov'}
+            </span>{' '}
+            za vaš naslednji projekt.
+          </h2>
+          <p className="text-xs text-zinc-500">
+            Kliknite na kraj na zemljevidu za izbiro lokacije vašega opravila.
+          </p>
+        </div>
+
+        {/* LEGENDA IN INFO O IZBRANEM KRAJU */}
+        <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-xl bg-zinc-50 border border-zinc-100 text-xs">
+          <div className="flex items-center gap-4">
+            <span className="inline-flex items-center gap-1.5 font-medium text-zinc-700">
+              <span className="w-3 h-3 rounded-full bg-[#235d39] inline-block" />
+              Sosedje (pomoč)
+            </span>
+            <span className="inline-flex items-center gap-1.5 font-medium text-zinc-700">
+              <span className="w-3 h-3 rounded-full bg-amber-600 inline-block" />
+              Mojstri (podjetja)
+            </span>
+          </div>
+
+          <div className="text-zinc-600 font-medium">
+            {hoveredMapCity && activeStats ? (
+              <span>
+                <strong>{hoveredMapCity}:</strong>{' '}
+                <span className="text-[#235d39]">{activeStats.neighbors} sosedov</span>,{' '}
+                <span className="text-amber-600">{activeStats.contractors} mojstrov</span>
+              </span>
+            ) : (
+              <span className="text-zinc-400">Premaknite miško nad kraj</span>
+            )}
+          </div>
+        </div>
+
+        {/* SVG ZEMLJEVID SLOVENIJE */}
+        <div className="relative w-full overflow-hidden rounded-xl bg-gradient-to-b from-zinc-50/70 to-zinc-100/50 border border-zinc-100">
+          <svg
+            viewBox="0 0 600 370"
+            className="w-full h-auto max-h-[340px] select-none"
+            role="img"
+            aria-label="Zemljevid Slovenije s številom sosedov in mojstrov"
+          >
+            {/* Stilska silhueta Slovenije */}
+            <path
+              d="M 74,218 L 106,174 L 146,154 L 194,142 L 245,148 L 288,128 L 325,96 L 378,86 L 428,74 L 465,64 L 498,42 L 538,44 L 566,76 L 542,108 L 512,126 L 494,162 L 456,174 L 424,198 L 412,232 L 386,254 L 368,288 L 332,306 L 296,294 L 266,314 L 236,304 L 204,312 L 166,298 L 132,318 L 92,326 L 84,306 L 114,284 L 104,256 L 76,242 Z"
+              fill="#e4e4e7"
+              fillOpacity="0.65"
+              stroke="#d4d4d8"
+              strokeWidth="2.5"
+              strokeLinejoin="round"
+            />
+
+            {/* Točke krajev in krogci */}
+            {Object.entries(CITY_COORDINATES).map(([cityName, coords]) => {
+              const stats = cityStats[cityName] || { neighbors: 0, contractors: 0 };
+              const hasNeighbors = stats.neighbors > 0;
+              const hasContractors = stats.contractors > 0;
+              const isSelected = city === cityName;
+              const isHovered = hoveredMapCity === cityName;
+
+              const nRadius = hasNeighbors ? getRadius(stats.neighbors) : 0;
+              const cRadius = hasContractors ? getRadius(stats.contractors) : 0;
+
+              return (
+                <g
+                  key={cityName}
+                  onMouseEnter={() => setHoveredMapCity(cityName)}
+                  onMouseLeave={() => setHoveredMapCity(null)}
+                  onClick={() => setCity(cityName)}
+                  className="cursor-pointer transition-transform"
+                >
+                  {/* Osnovna pikica kraja, če še nima uporabnikov */}
+                  {!hasNeighbors && !hasContractors && (
+                    <circle
+                      cx={coords.x}
+                      cy={coords.y}
+                      r={isSelected || isHovered ? 5 : 3.5}
+                      fill={isSelected ? '#235d39' : '#a1a1aa'}
+                    />
+                  )}
+
+                  {/* Krogec za SOSEDE (#235d39) */}
+                  {hasNeighbors && (
+                    <g>
+                      <circle
+                        cx={hasContractors ? coords.x - nRadius * 0.72 : coords.x}
+                        cy={coords.y}
+                        r={nRadius}
+                        fill="#235d39"
+                        fillOpacity="0.92"
+                        stroke="#ffffff"
+                        strokeWidth="1.5"
+                      />
+                      <text
+                        x={hasContractors ? coords.x - nRadius * 0.72 : coords.x}
+                        y={coords.y}
+                        textAnchor="middle"
+                        dominantBaseline="central"
+                        fill="#ffffff"
+                        fontSize={nRadius > 14 ? '11' : '9.5'}
+                        fontWeight="bold"
+                      >
+                        {stats.neighbors}
+                      </text>
+                    </g>
+                  )}
+
+                  {/* Krogec za MOJSTRE (amber-600) */}
+                  {hasContractors && (
+                    <g>
+                      <circle
+                        cx={hasNeighbors ? coords.x + cRadius * 0.72 : coords.x}
+                        cy={coords.y}
+                        r={cRadius}
+                        fill="#d97706"
+                        fillOpacity="0.92"
+                        stroke="#ffffff"
+                        strokeWidth="1.5"
+                      />
+                      <text
+                        x={hasNeighbors ? coords.x + cRadius * 0.72 : coords.x}
+                        y={coords.y}
+                        textAnchor="middle"
+                        dominantBaseline="central"
+                        fill="#ffffff"
+                        fontSize={cRadius > 14 ? '11' : '9.5'}
+                        fontWeight="bold"
+                      >
+                        {stats.contractors}
+                      </text>
+                    </g>
+                  )}
+
+                  {/* Ime kraja pod krogci */}
+                  <text
+                    x={coords.x}
+                    y={coords.y + Math.max(nRadius, cRadius, 6) + 11}
+                    textAnchor="middle"
+                    fill={isSelected || isHovered ? '#18181b' : '#52525b'}
+                    fontSize={isSelected || isHovered ? '10.5' : '9'}
+                    fontWeight={isSelected || isHovered || hasNeighbors || hasContractors ? '700' : '500'}
+                  >
+                    {cityName}
+                  </text>
+                </g>
+              );
+            })}
+          </svg>
+        </div>
+      </div>
+    );
+  }
+
   const unreadCount = notifications.filter((n) => !n.is_read).length;
   const myRequestsCount = currentUser ? requests.filter((r) => r.user_id === currentUser.id).length : 0;
 
@@ -1193,6 +1409,11 @@ export default function KdoZnaApp() {
                 </button>
               </div>
             </div>
+
+            {/* ZEMLJEVID SLOVENIJE POD OBRAZCEM (prikazan, ko je obrazec v začetnem stanju) */}
+            {followUpQuestions.length === 0 && !aiResult && !rejectionWarning && (
+              <SloveniaCommunityMap />
+            )}
 
             {/* OPOZORILO VRATARJA */}
             {rejectionWarning && (

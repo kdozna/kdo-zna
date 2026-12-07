@@ -19,6 +19,29 @@ function checkRateLimit(ip: string): boolean {
   return true;
 }
 
+// Varno branje JSON-a (odstrani morebitne markdown oznake ali odrezan konec)
+function safeParseJson(rawText: string) {
+  let cleaned = rawText.trim();
+  if (cleaned.startsWith('```')) {
+    cleaned = cleaned.replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/, '').trim();
+  }
+  try {
+    return JSON.parse(cleaned);
+  } catch {
+    // Če se je niz odrezal na koncu, poskusimo zapreti odprte narekovaje in oklepaje
+    let repaired = cleaned;
+    const quoteCount = (repaired.match(/(?<!\\)"/g) || []).length;
+    if (quoteCount % 2 !== 0) {
+      repaired += '"';
+    }
+    const openBrackets = (repaired.match(/\[/g) || []).length - (repaired.match(/\]/g) || []).length;
+    const openBraces = (repaired.match(/\{/g) || []).length - (repaired.match(/\}/g) || []).length;
+    if (openBrackets > 0) repaired += ']'.repeat(openBrackets);
+    if (openBraces > 0) repaired += '}'.repeat(openBraces);
+    return JSON.parse(repaired);
+  }
+}
+
 export async function POST(req: Request) {
   try {
     const ip = req.headers.get('x-forwarded-for') || 'local-user';
@@ -57,7 +80,7 @@ Preveri opis uporabnika:
         config: {
           systemInstruction: triagePrompt,
           temperature: 0.2,
-          maxOutputTokens: 600,
+          maxOutputTokens: 1500,
           responseMimeType: 'application/json',
           responseSchema: {
             type: Type.OBJECT,
@@ -82,7 +105,7 @@ Preveri opis uporabnika:
         },
       });
 
-      const triageData = JSON.parse(triageResponse.text || '{}');
+      const triageData = safeParseJson(triageResponse.text || '{}');
       if (triageData.isRelevant === false || triageData.needsFollowUp === true) {
         return NextResponse.json(triageData);
       }
@@ -111,7 +134,7 @@ Preveri opis uporabnika:
       config: {
         systemInstruction: planPrompt,
         temperature: 0.2,
-        maxOutputTokens: 1800,
+        maxOutputTokens: 4096,
         responseMimeType: 'application/json',
         responseSchema: {
           type: Type.OBJECT,
@@ -153,7 +176,7 @@ Preveri opis uporabnika:
       },
     });
 
-    const planData = JSON.parse(planResponse.text || '{}');
+    const planData = safeParseJson(planResponse.text || '{}');
     return NextResponse.json({
       isRelevant: true,
       needsFollowUp: false,

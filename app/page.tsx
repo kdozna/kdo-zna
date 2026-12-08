@@ -6,7 +6,8 @@ import {
   Sparkles, HeartHandshake, HardHat,
   MapPin, ShieldAlert, CheckCircle2, Star, User, LogOut,
   Clock, X, Loader2, Bell, CheckCheck, FileText,
-  Settings, ChevronDown, Filter, CheckCircle, AlertTriangle, Trash2, HelpCircle, AlertOctagon, ArrowLeft, ArrowRight, Check
+  Settings, ChevronDown, Filter, CheckCircle, AlertTriangle, Trash2, HelpCircle, AlertOctagon, ArrowLeft, ArrowRight, Check,
+  MessageSquare, Send, RefreshCw, Mail, Phone
 } from 'lucide-react';
 
 const SLOVENIAN_CITIES = [
@@ -86,6 +87,16 @@ interface AIAnalysis {
   contractorSummary: string;
 }
 
+interface OfferMessage {
+  id: string;
+  offer_id: string;
+  request_id: string;
+  sender_id: string;
+  message: string;
+  created_at: string;
+  sender?: Profile;
+}
+
 interface Offer {
   id: string;
   request_id: string;
@@ -97,6 +108,7 @@ interface Offer {
   status: 'pending' | 'accepted' | 'rejected';
   created_at: string;
   provider?: Profile;
+  messages?: OfferMessage[];
 }
 
 interface RequestItem {
@@ -199,6 +211,11 @@ export default function KdoZnaApp() {
   const [offerAvailability, setOfferAvailability] = useState('Danes popoldne ali jutri');
   const [offerMessage, setOfferMessage] = useState('');
   const [submittingOffer, setSubmittingOffer] = useState(false);
+
+  // Klepet znotraj ponudbe
+  const [openChatOfferId, setOpenChatOfferId] = useState<string | null>(null);
+  const [chatDrafts, setChatDrafts] = useState<Record<string, string>>({});
+  const [sendingChatOfferId, setSendingChatOfferId] = useState<string | null>(null);
 
   // Oddaja ocene
   const [reviewModal, setReviewModal] = useState<{ requestId: string; targetUser: Profile; isContractor: boolean } | null>(null);
@@ -356,13 +373,27 @@ export default function KdoZnaApp() {
       .select('*')
       .order('created_at', { ascending: true });
 
+    const { data: msgData } = await supabase
+      .from('offer_messages')
+      .select('*')
+      .order('created_at', { ascending: true });
+
     const enrichedRequests: RequestItem[] = (reqData || []).map((req: RequestItem) => {
       const reqOffers = (offData || [])
         .filter((o: Offer) => o.request_id === req.id)
-        .map((o: Offer) => ({
-          ...o,
-          provider: profMap[o.provider_id],
-        }));
+        .map((o: Offer) => {
+          const offerMsgs = (msgData || [])
+            .filter((m: OfferMessage) => m.offer_id === o.id)
+            .map((m: OfferMessage) => ({
+              ...m,
+              sender: profMap[m.sender_id],
+            }));
+          return {
+            ...o,
+            provider: profMap[o.provider_id],
+            messages: offerMsgs,
+          };
+        });
       return {
         ...req,
         author: profMap[req.user_id],
@@ -737,6 +768,55 @@ export default function KdoZnaApp() {
     }
   }
 
+  // Pošiljanje sporočila v klepetu ponudbe
+  async function handleSendOfferMessage(req: RequestItem, offer: Offer) {
+    if (!currentUser) return;
+    const text = (chatDrafts[offer.id] || '').trim();
+    if (!text) return;
+
+    setSendingChatOfferId(offer.id);
+    try {
+      const { error } = await supabase.from('offer_messages').insert([
+        {
+          offer_id: offer.id,
+          request_id: req.id,
+          sender_id: currentUser.id,
+          message: text,
+        },
+      ]);
+
+      if (error) throw error;
+
+      // Določi prejemnika obvestila (če piše naročnik -> obvesti ponudnika; če piše ponudnik -> obvesti naročnika)
+      const isAuthor = currentUser.id === req.user_id;
+      const recipientId = isAuthor ? offer.provider_id : req.user_id;
+      const recipientTab = isAuthor
+        ? offer.offer_type === 'contractor'
+          ? 'contractor_feed'
+          : 'neighbor_feed'
+        : 'my_requests';
+
+      const senderName =
+        currentUser.role === 'contractor' && currentUser.company_name
+          ? currentUser.company_name
+          : currentUser.full_name;
+
+      await createNotification(
+        recipientId,
+        `Novo sporočilo (${req.title})`,
+        `${senderName}: "${text}"`,
+        recipientTab
+      );
+
+      setChatDrafts((prev) => ({ ...prev, [offer.id]: '' }));
+      await fetchAllData();
+    } catch (err: any) {
+      alert('Napaka pri pošiljanju sporočila: ' + err.message);
+    } finally {
+      setSendingChatOfferId(null);
+    }
+  }
+
   // Brisanje / umik oddane ponudbe
   async function handleDeleteOffer(offerId: string) {
     if (!confirm('Ali želite umakniti in izbrisati svojo oddano ponudbo?')) {
@@ -777,7 +857,7 @@ export default function KdoZnaApp() {
       await createNotification(
         offer.provider_id,
         '🎉 Naročnik vas je izbral!',
-        `Izbrani ste bili za oglas "${req.title}". Kontaktni podatki so zdaj odklenjeni.`,
+        `Izbrani ste bili za oglas "${req.title}".`,
         offer.offer_type === 'contractor' ? 'contractor_feed' : 'neighbor_feed'
       );
 
@@ -909,6 +989,146 @@ export default function KdoZnaApp() {
     );
   }
 
+  // PRIKAZ ODPRTIH KONTAKTOV PROFILA
+  function ContactInfoBar({ profile, label }: { profile?: Profile; label?: string }) {
+    if (!profile) return null;
+    return (
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-zinc-700 bg-white px-3 py-2 rounded-lg border border-zinc-200/80">
+        {label && <span className="font-semibold text-zinc-900">{label}:</span>}
+        <a
+          href={`mailto:${profile.email}`}
+          className="inline-flex items-center gap-1 text-[#235d39] hover:underline font-medium"
+        >
+          <Mail className="w-3.5 h-3.5 shrink-0" />
+          {profile.email}
+        </a>
+        {profile.phone && (
+          <a
+            href={`tel:${profile.phone.replace(/\s+/g, '')}`}
+            className="inline-flex items-center gap-1 text-[#235d39] hover:underline font-medium"
+          >
+            <Phone className="w-3.5 h-3.5 shrink-0" />
+            {profile.phone}
+          </a>
+        )}
+      </div>
+    );
+  }
+
+  // VGRAJEN KLEPET ZA POSAMEZNO PONUDBO
+  function OfferChatBox({ req, offer }: { req: RequestItem; offer: Offer }) {
+    if (!currentUser) return null;
+    const isOpen = openChatOfferId === offer.id;
+    const msgs = offer.messages || [];
+    const draft = chatDrafts[offer.id] || '';
+    const isSending = sendingChatOfferId === offer.id;
+
+    return (
+      <div className="pt-2">
+        <div className="flex items-center justify-between">
+          <button
+            type="button"
+            onClick={() => setOpenChatOfferId(isOpen ? null : offer.id)}
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border transition ${
+              isOpen
+                ? 'bg-[#235d39] text-white border-[#235d39]'
+                : 'bg-white text-zinc-800 border-zinc-200 hover:border-[#235d39]/50'
+            }`}
+          >
+            <MessageSquare className="w-3.5 h-3.5" />
+            <span>Klepet ({msgs.length})</span>
+          </button>
+
+          {isOpen && (
+            <button
+              type="button"
+              onClick={() => fetchAllData()}
+              className="inline-flex items-center gap-1 text-[11px] text-zinc-500 hover:text-zinc-800"
+              title="Osveži sporočila"
+            >
+              <RefreshCw className="w-3 h-3" /> Osveži
+            </button>
+          )}
+        </div>
+
+        {isOpen && (
+          <div className="mt-2.5 p-3 rounded-xl bg-white border border-zinc-200 space-y-3">
+            <div className="max-h-56 overflow-y-auto space-y-2 pr-1">
+              {msgs.length === 0 ? (
+                <p className="text-xs text-zinc-400 text-center py-3">
+                  Še ni sporočil. Zastavite vprašanje glede izvedbe ali termina.
+                </p>
+              ) : (
+                msgs.map((m) => {
+                  const isMine = m.sender_id === currentUser.id;
+                  const senderLabel = isMine
+                    ? 'Vi'
+                    : m.sender?.role === 'contractor' && m.sender?.company_name
+                    ? m.sender.company_name
+                    : m.sender?.full_name || 'Uporabnik';
+
+                  return (
+                    <div
+                      key={m.id}
+                      className={`flex flex-col ${isMine ? 'items-end' : 'items-start'}`}
+                    >
+                      <div className="text-[10px] text-zinc-400 mb-0.5 px-1">
+                        {senderLabel} •{' '}
+                        {new Date(m.created_at).toLocaleTimeString('sl-SI', {
+                          hour: '2-digit',
+                          minute: '2-digit',
+                        })}
+                      </div>
+                      <div
+                        className={`px-3 py-2 rounded-2xl text-xs max-w-[85%] whitespace-pre-wrap leading-relaxed ${
+                          isMine
+                            ? 'bg-[#235d39] text-white rounded-br-xs'
+                            : 'bg-zinc-100 text-zinc-800 rounded-bl-xs'
+                        }`}
+                      >
+                        {m.message}
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                handleSendOfferMessage(req, offer);
+              }}
+              className="flex items-center gap-2 pt-2 border-t border-zinc-100"
+            >
+              <input
+                type="text"
+                value={draft}
+                onChange={(e) =>
+                  setChatDrafts((prev) => ({ ...prev, [offer.id]: e.target.value }))
+                }
+                placeholder="Napišite sporočilo..."
+                className="flex-1 px-3 py-2 rounded-xl border border-zinc-200 text-xs focus:border-[#235d39] focus:ring-0"
+              />
+              <button
+                type="submit"
+                disabled={isSending || !draft.trim()}
+                className="inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-[#235d39] text-white text-xs font-medium hover:bg-[#1b482c] disabled:opacity-40 transition shrink-0"
+              >
+                {isSending ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Send className="w-3.5 h-3.5" />
+                )}
+                <span>Pošlji</span>
+              </button>
+            </form>
+          </div>
+        )}
+      </div>
+    );
+  }
+
   function CityFilterBar() {
     return (
       <div className="bg-white rounded-2xl border border-zinc-200 p-3 flex flex-wrap items-center justify-between gap-2">
@@ -965,7 +1185,6 @@ export default function KdoZnaApp() {
       (p) => p.city === city && p.role === 'contractor'
     ).length;
 
-    // Sorazmerna velikost krogca na 1000x660 platnu (min 18px, max 36px)
     const getRadius = (count: number) => Math.min(36, 18 + Math.sqrt(count) * 6.5);
 
     const gps = CITY_GPS[city] || CITY_GPS['Ljubljana'];
@@ -991,7 +1210,6 @@ export default function KdoZnaApp() {
           </h2>
         </div>
 
-        {/* LEGENDA IN STATISTIKA IZBRANEGA KRAJA */}
         <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-xl bg-zinc-50 border border-zinc-100 text-xs">
           <div className="flex items-center gap-3 sm:gap-4">
             <span className="inline-flex items-center gap-1.5 font-medium text-zinc-700">
@@ -1013,7 +1231,6 @@ export default function KdoZnaApp() {
           </div>
         </div>
 
-        {/* PRAVI VEKTORSKI ZEMLJEVID SLOVENIJE (/slovenia.svg) – SAMO IZBRAN KRAJ */}
         <div className="relative w-full overflow-hidden rounded-xl bg-gradient-to-b from-zinc-50/70 to-zinc-100/50 border border-zinc-100">
           <svg
             viewBox="0 0 1000 660"
@@ -1021,7 +1238,6 @@ export default function KdoZnaApp() {
             role="img"
             aria-label={`Zemljevid Slovenije – izbran kraj ${city}`}
           >
-            {/* Uradna vektorska oblika Slovenije iz public/slovenia.svg */}
             <image
               href="/slovenia.svg"
               x="0"
@@ -1031,9 +1247,7 @@ export default function KdoZnaApp() {
               opacity="0.32"
             />
 
-            {/* Prikaz izključno izbranega kraja iz obrazca */}
             <g>
-              {/* Če v tem kraju še ni sosedov ali mojstrov, prikaži jasno oznako lokacije */}
               {!hasNeighbors && !hasContractors && (
                 <g>
                   <circle
@@ -1054,7 +1268,6 @@ export default function KdoZnaApp() {
                 </g>
               )}
 
-              {/* Krogec za SOSEDE (#235d39) */}
               {hasNeighbors && (
                 <g>
                   <circle
@@ -1080,7 +1293,6 @@ export default function KdoZnaApp() {
                 </g>
               )}
 
-              {/* Krogec za MOJSTRE (amber-600) */}
               {hasContractors && (
                 <g>
                   <circle
@@ -1106,7 +1318,6 @@ export default function KdoZnaApp() {
                 </g>
               )}
 
-              {/* Ime izbranega kraja pod krogci */}
               <text
                 x={coords.x}
                 y={coords.y + Math.max(nRadius, cRadius, 12) + 20}
@@ -1538,7 +1749,6 @@ export default function KdoZnaApp() {
             {aiResult && aiResult.steps && (
               <div className="space-y-5">
                 <div className="bg-white rounded-2xl border border-zinc-200 p-5 space-y-5 shadow-sm">
-                  {/* GLAVA IN KATEGORIJA NEVARNOSTI */}
                   <div className="flex items-start justify-between gap-4">
                     <div>
                       <span className="text-xs font-semibold uppercase tracking-wider text-[#235d39]">
@@ -1563,7 +1773,6 @@ export default function KdoZnaApp() {
                     </span>
                   </div>
 
-                  {/* VARNOSTNE VAROVALKE */}
                   {(aiResult.riskLevel === 'high' || aiResult.riskLevel === 'medium') && (
                     <div
                       className={`p-4 rounded-xl border space-y-2 text-sm ${
@@ -1595,7 +1804,6 @@ export default function KdoZnaApp() {
                     </div>
                   )}
 
-                  {/* ZAHTEVNOST IN ČAS */}
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                     <div className="p-3 rounded-xl bg-zinc-50 border border-zinc-100">
                       <div className="text-[11px] text-zinc-500">Zahtevnost izvedbe</div>
@@ -1611,7 +1819,6 @@ export default function KdoZnaApp() {
                     </div>
                   </div>
 
-                  {/* DIY NAVODILA (VEDNO PRIKAZANA PO DEFAULTU) */}
                   <div className="pt-2 space-y-5 text-sm">
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                       <div className="bg-zinc-50 p-4 rounded-xl border border-zinc-100">
@@ -1652,7 +1859,7 @@ export default function KdoZnaApp() {
                     )}
                   </div>
 
-                  {/* SPODNJA SEKCIJA: DVA GUMBA ZA OBJAVO (MOŽNO OZNAČITI ENEGA ALI OBA) */}
+                  {/* SPODNJA SEKCIJA: DVA GUMBA ZA OBJAVO */}
                   <div className="pt-5 border-t border-zinc-200 space-y-4">
                     <div>
                       <h3 className="text-base font-bold text-zinc-900">
@@ -1664,7 +1871,6 @@ export default function KdoZnaApp() {
                     </div>
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      {/* GUMB 1: OBJAVI SOSEDOM */}
                       <button
                         type="button"
                         disabled={aiResult.riskLevel === 'high'}
@@ -1699,7 +1905,6 @@ export default function KdoZnaApp() {
                         </div>
                       </button>
 
-                      {/* GUMB 2: OBJAVI MOJSTROM */}
                       <button
                         type="button"
                         onClick={() => setPublishContractors(!publishContractors)}
@@ -1730,7 +1935,6 @@ export default function KdoZnaApp() {
                       </button>
                     </div>
 
-                    {/* PREDHODNI POVZETEK IN GLAVNI GUMB ZA OBJAVO */}
                     {(publishNeighbors || publishContractors) && (
                       <div className="p-4 rounded-xl bg-zinc-50 border border-zinc-200/80 space-y-3">
                         {publishNeighbors && aiResult.riskLevel !== 'high' && (
@@ -1833,7 +2037,7 @@ export default function KdoZnaApp() {
                           req.offers.map((offer) => (
                             <div
                               key={offer.id}
-                              className={`p-3.5 rounded-xl border text-sm space-y-2 ${
+                              className={`p-3.5 rounded-xl border text-sm space-y-2.5 ${
                                 offer.status === 'accepted'
                                   ? 'border-[#235d39] bg-[#235d39]/5'
                                   : 'border-zinc-200 bg-zinc-50/50'
@@ -1849,33 +2053,32 @@ export default function KdoZnaApp() {
                                   </span>
                                 )}
                               </div>
+
                               <p className="text-zinc-700">{offer.message}</p>
-                              <div className="flex items-center justify-between pt-1">
+
+                              {/* KONTAKTNI PODATKI SO VEDNO VIDNI OB VSAKI PONUDBI */}
+                              <ContactInfoBar profile={offer.provider} label="Kontakt" />
+
+                              <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
                                 <span className="text-xs text-zinc-500 flex items-center gap-1">
                                   <Clock className="w-3.5 h-3.5" /> {offer.availability}
                                 </span>
 
-                                {req.status === 'open' && (
-                                  <button
-                                    onClick={() => handleSelectOffer(req, offer)}
-                                    className="px-3 py-1.5 rounded-lg bg-[#235d39] text-white text-xs font-medium hover:bg-[#1b482c]"
-                                  >
-                                    Izberi tega ponudnika
-                                  </button>
-                                )}
+                                <div className="flex items-center gap-2">
+                                  {req.status === 'open' && (
+                                    <button
+                                      onClick={() => handleSelectOffer(req, offer)}
+                                      className="px-3 py-1.5 rounded-lg bg-[#235d39] text-white text-xs font-medium hover:bg-[#1b482c]"
+                                    >
+                                      Izberi tega ponudnika
+                                    </button>
+                                  )}
 
-                                {offer.status === 'accepted' && (
-                                  <span className="text-xs font-semibold text-[#235d39]">✓ Izbran ponudnik</span>
-                                )}
-                              </div>
+                                  {offer.status === 'accepted' && (
+                                    <span className="text-xs font-semibold text-[#235d39]">✓ Izbran ponudnik</span>
+                                  )}
 
-                              {offer.status === 'accepted' && offer.provider && (
-                                <div className="mt-2 pt-2.5 border-t border-[#235d39]/20 flex flex-wrap items-center justify-between gap-2">
-                                  <div className="text-xs text-zinc-700 space-y-0.5">
-                                    <div><strong>Kontakt:</strong> {offer.provider.email} {offer.provider.phone ? `• ${offer.provider.phone}` : ''}</div>
-                                  </div>
-
-                                  {req.status === 'assigned' && (
+                                  {offer.status === 'accepted' && req.status === 'assigned' && (
                                     <button
                                       onClick={() => handleCompleteProject(req, acceptedOffer)}
                                       className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#235d39] text-white text-xs font-medium hover:bg-[#1b482c]"
@@ -1884,7 +2087,7 @@ export default function KdoZnaApp() {
                                     </button>
                                   )}
 
-                                  {req.status === 'completed' && (
+                                  {offer.status === 'accepted' && req.status === 'completed' && offer.provider && (
                                     !alreadyReviewed ? (
                                       <button
                                         onClick={() =>
@@ -1903,7 +2106,10 @@ export default function KdoZnaApp() {
                                     )
                                   )}
                                 </div>
-                              )}
+                              </div>
+
+                              {/* KLEPET Z PONUDNIKOM */}
+                              <OfferChatBox req={req} offer={offer} />
                             </div>
                           ))
                         )}
@@ -1960,7 +2166,7 @@ export default function KdoZnaApp() {
                     </div>
 
                     {myOffer ? (
-                      <div className="p-3 rounded-xl bg-[#235d39]/5 border border-[#235d39]/30 text-sm space-y-2">
+                      <div className="p-3.5 rounded-xl bg-[#235d39]/5 border border-[#235d39]/30 text-sm space-y-2.5">
                         <div className="flex items-center justify-between gap-2">
                           <span className="font-medium text-[#235d39]">
                             {myOffer.status === 'accepted'
@@ -1981,11 +2187,11 @@ export default function KdoZnaApp() {
                           )}
                         </div>
 
+                        {/* KONTAKT NAROČNIKA JE TAKOJ VIDEN PO ODDAJI PONUDBE */}
+                        <ContactInfoBar profile={req.author} label="Kontakt naročnika" />
+
                         {myOffer.status === 'accepted' && req.author && (
-                          <div className="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-[#235d39]/20">
-                            <span className="text-xs text-zinc-700">
-                              Kontakt: {req.author.email} {req.author.phone ? `• ${req.author.phone}` : ''}
-                            </span>
+                          <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
                             {req.status === 'completed' ? (
                               !alreadyReviewed ? (
                                 <button
@@ -2010,6 +2216,9 @@ export default function KdoZnaApp() {
                             )}
                           </div>
                         )}
+
+                        {/* KLEPET Z NAROČNIKOM */}
+                        <OfferChatBox req={req} offer={myOffer} />
                       </div>
                     ) : req.status === 'open' ? (
                       offeringRequestId === req.id ? (
@@ -2113,7 +2322,7 @@ export default function KdoZnaApp() {
                     </div>
 
                     {myOffer ? (
-                      <div className="p-3 rounded-xl bg-zinc-50 border border-zinc-200 text-sm space-y-2">
+                      <div className="p-3.5 rounded-xl bg-zinc-50 border border-zinc-200 text-sm space-y-2.5">
                         <div className="flex items-center justify-between gap-2">
                           <span className="font-medium">
                             {myOffer.status === 'accepted'
@@ -2134,11 +2343,11 @@ export default function KdoZnaApp() {
                           )}
                         </div>
 
+                        {/* KONTAKT STRANKE JE TAKOJ VIDEN PO ODDAJI PONUDBE */}
+                        <ContactInfoBar profile={req.author} label="Kontakt stranke" />
+
                         {myOffer.status === 'accepted' && req.author && (
-                          <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-zinc-200">
-                            <span className="text-xs text-zinc-700">
-                              Kontakt stranke: {req.author.email} {req.author.phone ? `• ${req.author.phone}` : ''}
-                            </span>
+                          <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
                             {req.status === 'completed' ? (
                               !alreadyReviewed ? (
                                 <button
@@ -2163,6 +2372,9 @@ export default function KdoZnaApp() {
                             )}
                           </div>
                         )}
+
+                        {/* KLEPET S STRANKO */}
+                        <OfferChatBox req={req} offer={myOffer} />
                       </div>
                     ) : req.status === 'open' ? (
                       offeringRequestId === req.id ? (
@@ -2277,7 +2489,7 @@ export default function KdoZnaApp() {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-medium text-zinc-500 mb-1">Telefonska številka (vidna šele ob dogovoru)</label>
+                  <label className="block text-xs font-medium text-zinc-500 mb-1">Telefonska številka (vidna ob oddaji ponudbe)</label>
                   <input
                     type="text"
                     value={editPhone}
@@ -2524,6 +2736,8 @@ export default function KdoZnaApp() {
                   <span className="text-xs text-zinc-500">({stats.count} mnenj)</span>
                 </div>
               </div>
+
+              <ContactInfoBar profile={prof} label="Kontakt" />
 
               {prof.bio && <p className="text-sm text-zinc-700">{prof.bio}</p>}
 

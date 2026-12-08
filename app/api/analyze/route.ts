@@ -84,14 +84,15 @@ export async function POST(req: Request) {
       }
     }
 
-    // 2. KORAK: Ravna, hitra JSON shema za končni tehnični načrt (brez cen)
+    // 2. KORAK: Končni tehnični načrt + enoten urejen naslov in povzetek (brez cen)
     const planPrompt = `Si izkušen slovenski mojster na platformi kdo zna?. Pripravi jedrnat, natančen tehnični načrt v slovenščini (BREZ cen v evrih).
+- title: Jasen, kratek in strokoven naslov projekta ali popravila (npr. "Menjava kuhinjskega PVC sifona" ali "Beljenje dnevne sobe 25 m²").
+- summary: Enoten, lepo oblikovan in jedrnat opis težave oziroma projekta (2 do 3 stavki), ki združi začetni opis in vse tehnične podatke/mere iz odgovorov v čist opis za sosede in mojstre. Ne kopiraj surovih uporabnikovih besed ali vprašanj.
 - riskLevel: "low" (varno), "medium" (elektrika/vtičnice, vrtanje v steno, lestev, kotna brusilka -> izpolni safetyChecklist), "high" (glavna omarica, plin, nosilne stene, streha -> v steps navedi le zavarovanje do prihoda mojstra).
 - tools: 3 do 6 kosov orodja.
 - materials: 3 do 6 postavk materiala z natančno količino (npr. "Disperzijska barva Jupol – cca. 5 L").
 - steps: 4 do 6 jasnih korakov izvedbe (1 do 2 kratka stavka na korak).
-- commonMistakes: 2 do 3 kratka opozorila.
-- neighborSummary in contractorSummary: 1 do 2 jedrnata stavka z vsemi tehničnimi podatki.`;
+- commonMistakes: 2 do 3 kratka opozorila.`;
 
     const answersText = hasAnswers
       ? followUpAnswers.map((qa: { question: string; answer: string }) => `- ${qa.question}: ${qa.answer}`).join('\n')
@@ -107,6 +108,7 @@ export async function POST(req: Request) {
           type: Type.OBJECT,
           properties: {
             title: { type: Type.STRING },
+            summary: { type: Type.STRING },
             category: { type: Type.STRING },
             riskLevel: { type: Type.STRING, enum: ['low', 'medium', 'high'] },
             riskReason: { type: Type.STRING },
@@ -118,15 +120,13 @@ export async function POST(req: Request) {
             materials: { type: Type.ARRAY, items: { type: Type.STRING } },
             steps: { type: Type.ARRAY, items: { type: Type.STRING } },
             commonMistakes: { type: Type.ARRAY, items: { type: Type.STRING } },
-            neighborSummary: { type: Type.STRING },
-            contractorSummary: { type: Type.STRING },
           },
-          required: ['title', 'category', 'riskLevel', 'difficulty', 'activeTime', 'totalTime', 'tools', 'materials', 'steps', 'neighborSummary', 'contractorSummary'],
+          required: ['title', 'summary', 'category', 'riskLevel', 'difficulty', 'activeTime', 'totalTime', 'tools', 'materials', 'steps'],
         },
       },
     });
 
-    const planData = JSON.parse(planRes.text || '{}');
+    const planData = JSON.parse(planResponseText(planRes));
     return NextResponse.json({
       isRelevant: true,
       needsFollowUp: false,
@@ -139,4 +139,8 @@ export async function POST(req: Request) {
       { status: 500 }
     );
   }
+}
+
+function planResponseText(res: any): string {
+  return res.text || '{}';
 }

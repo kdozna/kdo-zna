@@ -7,7 +7,7 @@ import {
   MapPin, ShieldAlert, CheckCircle2, Star, User, LogOut,
   Clock, X, Loader2, Bell, CheckCheck, FileText,
   Settings, ChevronDown, Filter, CheckCircle, AlertTriangle, Trash2, HelpCircle, AlertOctagon, ArrowLeft, ArrowRight, Check,
-  Mail, Phone
+  Mail, Phone, Briefcase, Users, Search
 } from 'lucide-react';
 
 const SLOVENIAN_CITIES = [
@@ -128,12 +128,22 @@ interface Review {
   reviewer?: Profile;
 }
 
+type TabKey =
+  | 'new'
+  | 'my_requests'
+  | 'my_offers'
+  | 'neighbor_feed'
+  | 'contractor_feed'
+  | 'neighbors_list'
+  | 'contractors_list'
+  | 'profile';
+
 interface NotificationItem {
   id: string;
   user_id: string;
   title: string;
   message: string;
-  link_tab: 'new' | 'my_requests' | 'neighbor_feed' | 'contractor_feed' | 'profile';
+  link_tab: TabKey;
   is_read: boolean;
   created_at: string;
 }
@@ -153,8 +163,9 @@ export default function KdoZnaApp() {
   const userMenuRef = useRef<HTMLDivElement>(null);
 
   // Navigacija in filtri
-  const [activeTab, setActiveTab] = useState<'new' | 'my_requests' | 'neighbor_feed' | 'contractor_feed' | 'profile'>('new');
+  const [activeTab, setActiveTab] = useState<TabKey>('new');
   const [cityFilter, setCityFilter] = useState<string>('ALL');
+  const [directorySearch, setDirectorySearch] = useState<string>('');
   const [showAuthModal, setShowAuthModal] = useState(false);
   const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
   const [viewedProfileId, setViewedProfileId] = useState<string | null>(null);
@@ -289,7 +300,7 @@ export default function KdoZnaApp() {
     targetUserId: string,
     title: string,
     message: string,
-    linkTab: 'new' | 'my_requests' | 'neighbor_feed' | 'contractor_feed' | 'profile'
+    linkTab: TabKey
   ) {
     await supabase.from('notifications').insert([
       {
@@ -777,7 +788,7 @@ export default function KdoZnaApp() {
         offer.provider_id,
         '🎉 Naročnik vas je izbral!',
         `Izbrani ste bili za oglas "${req.title}".`,
-        offer.offer_type === 'contractor' ? 'contractor_feed' : 'neighbor_feed'
+        'my_offers'
       );
 
       await fetchAllData();
@@ -801,7 +812,7 @@ export default function KdoZnaApp() {
           acceptedOffer.provider_id,
           'Projekt zaključen – oddajte oceno',
           `Naročnik je označil delo "${req.title}" kot zaključeno. Zdaj lahko ocenite sodelovanje.`,
-          acceptedOffer.offer_type === 'contractor' ? 'contractor_feed' : 'neighbor_feed'
+          'my_offers'
         );
       }
 
@@ -933,22 +944,37 @@ export default function KdoZnaApp() {
     );
   }
 
-  function CityFilterBar() {
+  function CityFilterBar({ showSearch = false }: { showSearch?: boolean }) {
     return (
       <div className="bg-white rounded-2xl border border-zinc-200 p-3 flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2 text-sm text-zinc-600">
-          <Filter className="w-4 h-4 text-zinc-400" />
-          <span className="font-medium">Kraj:</span>
-          <select
-            value={cityFilter}
-            onChange={(e) => setCityFilter(e.target.value)}
-            className="px-2.5 py-1.5 rounded-xl border border-zinc-200 text-sm font-medium text-zinc-900 bg-zinc-50 focus:ring-0"
-          >
-            <option value="ALL">Vsi kraji po Sloveniji</option>
-            {SLOVENIAN_CITIES.map((c) => (
-              <option key={c} value={c}>{c}</option>
-            ))}
-          </select>
+        <div className="flex flex-wrap items-center gap-2 text-sm text-zinc-600 flex-1 min-w-[200px]">
+          <div className="flex items-center gap-2">
+            <Filter className="w-4 h-4 text-zinc-400" />
+            <span className="font-medium">Kraj:</span>
+            <select
+              value={cityFilter}
+              onChange={(e) => setCityFilter(e.target.value)}
+              className="px-2.5 py-1.5 rounded-xl border border-zinc-200 text-sm font-medium text-zinc-900 bg-zinc-50 focus:ring-0"
+            >
+              <option value="ALL">Vsi kraji po Sloveniji</option>
+              {SLOVENIAN_CITIES.map((c) => (
+                <option key={c} value={c}>{c}</option>
+              ))}
+            </select>
+          </div>
+
+          {showSearch && (
+            <div className="relative flex-1 min-w-[180px]">
+              <Search className="w-3.5 h-3.5 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={directorySearch}
+                onChange={(e) => setDirectorySearch(e.target.value)}
+                placeholder="Išči po imenu, podjetju ali veščini..."
+                className="w-full pl-8 pr-3 py-1.5 rounded-xl border border-zinc-200 text-xs sm:text-sm bg-zinc-50 focus:bg-white focus:border-[#235d39] focus:outline-none"
+              />
+            </div>
+          )}
         </div>
 
         {currentUser && (
@@ -1140,6 +1166,20 @@ export default function KdoZnaApp() {
 
   const unreadCount = notifications.filter((n) => !n.is_read).length;
   const myRequestsCount = currentUser ? requests.filter((r) => r.user_id === currentUser.id).length : 0;
+  const mySubmittedOffers = currentUser
+    ? requests.flatMap((req) =>
+        (req.offers || [])
+          .filter((o) => o.provider_id === currentUser.id)
+          .map((offer) => ({ req, offer }))
+      )
+    : [];
+  const myOffersCount = mySubmittedOffers.length;
+
+  function selectTab(tab: TabKey) {
+    setActiveTab(tab);
+    setShowUserMenu(false);
+    setDirectorySearch('');
+  }
 
   if (loadingAuth) {
     return (
@@ -1155,7 +1195,7 @@ export default function KdoZnaApp() {
       <header className="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-zinc-200">
         <div className="max-w-3xl mx-auto px-4 h-16 flex items-center justify-between">
           <button
-            onClick={() => setActiveTab(currentUser?.role === 'contractor' ? 'contractor_feed' : 'new')}
+            onClick={() => selectTab(currentUser?.role === 'contractor' ? 'contractor_feed' : 'new')}
             className="flex items-center focus:outline-none hover:opacity-90 transition"
             title="Domov"
           >
@@ -1178,7 +1218,7 @@ export default function KdoZnaApp() {
               <>
                 {currentUser.role === 'user' && (
                   <button
-                    onClick={() => setActiveTab('new')}
+                    onClick={() => selectTab('new')}
                     className={`px-3.5 py-2 rounded-xl font-medium transition ${
                       activeTab === 'new'
                         ? 'bg-[#235d39] text-white'
@@ -1269,7 +1309,7 @@ export default function KdoZnaApp() {
                   )}
                 </div>
 
-                {/* UPORABNIŠKI MENI */}
+                {/* UPORABNIŠKI MENI (DROPDOWN) */}
                 <div className="relative" ref={userMenuRef}>
                   <button
                     onClick={() => {
@@ -1286,7 +1326,7 @@ export default function KdoZnaApp() {
                   </button>
 
                   {showUserMenu && (
-                    <div className="absolute right-0 mt-2 w-60 bg-white rounded-2xl border border-zinc-200 shadow-xl z-50 overflow-hidden py-1.5">
+                    <div className="absolute right-0 mt-2 w-64 bg-white rounded-2xl border border-zinc-200 shadow-xl z-50 overflow-hidden py-1.5">
                       <div className="px-4 py-2.5 border-b border-zinc-100">
                         <div className="text-xs font-bold text-zinc-900 truncate">
                           {currentUser.company_name || currentUser.full_name}
@@ -1294,10 +1334,10 @@ export default function KdoZnaApp() {
                         <div className="text-[11px] text-zinc-500 truncate">{currentUser.city}</div>
                       </div>
 
-                      {currentUser.role === 'user' && (
+                      {currentUser.role === 'user' ? (
                         <>
                           <button
-                            onClick={() => { setActiveTab('my_requests'); setShowUserMenu(false); }}
+                            onClick={() => selectTab('my_requests')}
                             className={`w-full px-4 py-2.5 text-left text-sm flex items-center justify-between hover:bg-zinc-50 ${
                               activeTab === 'my_requests' ? 'font-semibold text-[#235d39] bg-[#235d39]/5' : 'text-zinc-700'
                             }`}
@@ -1310,40 +1350,86 @@ export default function KdoZnaApp() {
                             </span>
                           </button>
 
-                          {currentUser.available_for_neighbor_help && (
-                            <button
-                              onClick={() => { setActiveTab('neighbor_feed'); setShowUserMenu(false); }}
-                              className={`w-full px-4 py-2.5 text-left text-sm flex items-center gap-2 hover:bg-zinc-50 ${
-                                activeTab === 'neighbor_feed' ? 'font-semibold text-[#235d39] bg-[#235d39]/5' : 'text-zinc-700'
-                              }`}
-                            >
-                              <HeartHandshake className="w-4 h-4 text-[#235d39]" /> Medsosedska pomoč
-                            </button>
-                          )}
+                          <button
+                            onClick={() => selectTab('my_offers')}
+                            className={`w-full px-4 py-2.5 text-left text-sm flex items-center justify-between hover:bg-zinc-50 ${
+                              activeTab === 'my_offers' ? 'font-semibold text-[#235d39] bg-[#235d39]/5' : 'text-zinc-700'
+                            }`}
+                          >
+                            <span className="flex items-center gap-2">
+                              <Briefcase className="w-4 h-4 text-zinc-400" /> Moje ponudbe
+                            </span>
+                            <span className="text-xs bg-zinc-100 px-2 py-0.5 rounded-full text-zinc-600">
+                              {myOffersCount}
+                            </span>
+                          </button>
+
+                          <button
+                            onClick={() => selectTab('neighbor_feed')}
+                            className={`w-full px-4 py-2.5 text-left text-sm flex items-center gap-2 hover:bg-zinc-50 ${
+                              activeTab === 'neighbor_feed' ? 'font-semibold text-[#235d39] bg-[#235d39]/5' : 'text-zinc-700'
+                            }`}
+                          >
+                            <HeartHandshake className="w-4 h-4 text-[#235d39]" /> Medsosedska pomoč
+                          </button>
+                        </>
+                      ) : (
+                        <>
+                          <button
+                            onClick={() => selectTab('contractor_feed')}
+                            className={`w-full px-4 py-2.5 text-left text-sm flex items-center gap-2 hover:bg-zinc-50 ${
+                              activeTab === 'contractor_feed' ? 'font-semibold text-[#235d39] bg-[#235d39]/5' : 'text-zinc-700'
+                            }`}
+                          >
+                            <HardHat className="w-4 h-4 text-amber-600" /> Povpraševanja strank
+                          </button>
+
+                          <button
+                            onClick={() => selectTab('my_offers')}
+                            className={`w-full px-4 py-2.5 text-left text-sm flex items-center justify-between hover:bg-zinc-50 ${
+                              activeTab === 'my_offers' ? 'font-semibold text-[#235d39] bg-[#235d39]/5' : 'text-zinc-700'
+                            }`}
+                          >
+                            <span className="flex items-center gap-2">
+                              <Briefcase className="w-4 h-4 text-zinc-400" /> Moje ponudbe
+                            </span>
+                            <span className="text-xs bg-zinc-100 px-2 py-0.5 rounded-full text-zinc-600">
+                              {myOffersCount}
+                            </span>
+                          </button>
                         </>
                       )}
 
-                      {currentUser.role === 'contractor' && (
-                        <button
-                          onClick={() => { setActiveTab('contractor_feed'); setShowUserMenu(false); }}
-                          className={`w-full px-4 py-2.5 text-left text-sm flex items-center gap-2 hover:bg-zinc-50 ${
-                            activeTab === 'contractor_feed' ? 'font-semibold text-[#235d39] bg-[#235d39]/5' : 'text-zinc-700'
-                          }`}
-                        >
-                          <HardHat className="w-4 h-4 text-amber-600" /> Povpraševanja strank
-                        </button>
-                      )}
+                      <div className="my-1 border-t border-zinc-100" />
 
                       <button
-                        onClick={() => { setActiveTab('profile'); setShowUserMenu(false); }}
+                        onClick={() => selectTab('neighbors_list')}
+                        className={`w-full px-4 py-2.5 text-left text-sm flex items-center gap-2 hover:bg-zinc-50 ${
+                          activeTab === 'neighbors_list' ? 'font-semibold text-[#235d39] bg-[#235d39]/5' : 'text-zinc-700'
+                        }`}
+                      >
+                        <Users className="w-4 h-4 text-[#235d39]" /> Seznam sosedov
+                      </button>
+
+                      <button
+                        onClick={() => selectTab('contractors_list')}
+                        className={`w-full px-4 py-2.5 text-left text-sm flex items-center gap-2 hover:bg-zinc-50 ${
+                          activeTab === 'contractors_list' ? 'font-semibold text-[#235d39] bg-[#235d39]/5' : 'text-zinc-700'
+                        }`}
+                      >
+                        <HardHat className="w-4 h-4 text-amber-600" /> Seznam mojstrov
+                      </button>
+
+                      <div className="my-1 border-t border-zinc-100" />
+
+                      <button
+                        onClick={() => selectTab('profile')}
                         className={`w-full px-4 py-2.5 text-left text-sm flex items-center gap-2 hover:bg-zinc-50 ${
                           activeTab === 'profile' ? 'font-semibold text-[#235d39] bg-[#235d39]/5' : 'text-zinc-700'
                         }`}
                       >
                         <Settings className="w-4 h-4 text-zinc-400" /> Moj račun
                       </button>
-
-                      <div className="my-1 border-t border-zinc-100" />
 
                       <button
                         onClick={handleLogout}
@@ -1857,7 +1943,6 @@ export default function KdoZnaApp() {
 
                               <p className="text-zinc-700">{offer.message}</p>
 
-                              {/* KONTAKTNI PODATKI SO VEDNO VIDNI OB VSAKI PONUDBI */}
                               <ContactInfoBar profile={offer.provider} label="Kontakt" />
 
                               <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
@@ -1918,6 +2003,144 @@ export default function KdoZnaApp() {
                     </div>
                   );
                 })
+            )}
+          </div>
+        )}
+
+        {/* NOV ZAVIHEK: MOJE PONUDBE */}
+        {activeTab === 'my_offers' && currentUser && (
+          <div className="space-y-4">
+            <div>
+              <h1 className="text-xl font-bold">Moje ponudbe ({myOffersCount})</h1>
+              <p className="text-sm text-zinc-500">
+                Pregled vseh oglasov in povpraševanj, na katere ste se prijavili s ponudbo.
+              </p>
+            </div>
+
+            {mySubmittedOffers.length === 0 ? (
+              <div className="bg-white rounded-2xl border border-zinc-200 p-8 text-center text-sm text-zinc-500 space-y-2">
+                <p>Trenutno nimate še nobene oddane ponudbe.</p>
+                <button
+                  type="button"
+                  onClick={() => selectTab(currentUser.role === 'contractor' ? 'contractor_feed' : 'neighbor_feed')}
+                  className="text-[#235d39] font-medium hover:underline"
+                >
+                  Poglej odprte prošnje →
+                </button>
+              </div>
+            ) : (
+              mySubmittedOffers.map(({ req, offer }) => {
+                const alreadyReviewed = allReviews.some(
+                  (rev) => rev.request_id === req.id && rev.reviewer_id === currentUser.id
+                );
+
+                return (
+                  <div
+                    key={offer.id}
+                    className={`bg-white rounded-2xl border p-5 space-y-3.5 ${
+                      offer.status === 'accepted'
+                        ? 'border-[#235d39]'
+                        : 'border-zinc-200'
+                    }`}
+                  >
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <div>
+                        <div className="flex flex-wrap items-center gap-2 text-xs text-zinc-500 mb-1">
+                          <span className="font-semibold text-[#235d39]">{req.category}</span>
+                          <span>•</span>
+                          <span className="font-medium text-zinc-700">{req.city}</span>
+                          <span>•</span>
+                          <span>Naročnik: <UserBadge profile={req.author} /></span>
+                        </div>
+                        <h2 className="text-lg font-bold">{req.title}</h2>
+                      </div>
+
+                      <div>
+                        {offer.status === 'accepted' ? (
+                          req.status === 'completed' ? (
+                            <span className="px-2.5 py-1 rounded-full bg-[#235d39]/15 text-[#235d39] text-xs font-semibold">
+                              ✓ Projekt zaključen
+                            </span>
+                          ) : (
+                            <span className="px-2.5 py-1 rounded-full bg-[#235d39] text-white text-xs font-semibold">
+                              🎉 Izbrani ste!
+                            </span>
+                          )
+                        ) : offer.status === 'rejected' ? (
+                          <span className="px-2.5 py-1 rounded-full bg-zinc-100 text-zinc-500 text-xs font-medium">
+                            Izbran drug ponudnik
+                          </span>
+                        ) : (
+                          <span className="px-2.5 py-1 rounded-full bg-amber-100 text-amber-800 text-xs font-medium">
+                            Čaka na izbiro
+                          </span>
+                        )}
+                      </div>
+                    </div>
+
+                    <p className="text-sm text-zinc-600 whitespace-pre-line">{req.description}</p>
+
+                    <div className="p-3.5 rounded-xl bg-zinc-50 border border-zinc-200/80 space-y-2 text-sm">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-bold uppercase tracking-wider text-zinc-500">
+                          Vaša ponudba
+                        </span>
+                        {offer.offer_type === 'contractor' ? (
+                          <span className="font-bold text-base text-zinc-900">{offer.price} €</span>
+                        ) : (
+                          <span className="text-xs font-medium text-[#235d39] bg-[#235d39]/10 px-2 py-0.5 rounded-full">
+                            Brezplačna pomoč
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-zinc-700 text-xs sm:text-sm">{offer.message}</p>
+                      <div className="text-xs text-zinc-500 flex items-center gap-1">
+                        <Clock className="w-3.5 h-3.5" /> {offer.availability}
+                      </div>
+                    </div>
+
+                    <ContactInfoBar profile={req.author} label="Kontakt naročnika" />
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                      {offer.status === 'pending' && (
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteOffer(offer.id)}
+                          className="inline-flex items-center gap-1 text-xs font-medium text-red-600 hover:text-red-700 hover:underline"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" /> Umakni ponudbo
+                        </button>
+                      )}
+
+                      {offer.status === 'accepted' && req.author && (
+                        req.status === 'completed' ? (
+                          !alreadyReviewed ? (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setReviewModal({
+                                  requestId: req.id,
+                                  targetUser: req.author!,
+                                  isContractor: false,
+                                })
+                              }
+                              className="px-3.5 py-1.5 rounded-lg bg-amber-500 text-white text-xs font-medium hover:bg-amber-600"
+                            >
+                              Oceni naročnika
+                            </button>
+                          ) : (
+                            <span className="text-xs text-zinc-500 font-medium">Ocena oddana ✓</span>
+                          )
+                        ) : (
+                          <span className="text-xs text-[#235d39]">
+                            Ocenjevanje bo na voljo, ko naročnik zaključi projekt.
+                          </span>
+                        )
+                      )}
+                    </div>
+                  </div>
+                );
+              })
             )}
           </div>
         )}
@@ -2237,6 +2460,201 @@ export default function KdoZnaApp() {
           </div>
         )}
 
+        {/* NOV ZAVIHEK: SEZNAM SOSEDOV */}
+        {activeTab === 'neighbors_list' && currentUser && (
+          <div className="space-y-4">
+            <div>
+              <h1 className="text-xl font-bold">Seznam sosedov</h1>
+              <p className="text-sm text-zinc-500">
+                Člani skupnosti, ki so pripravljeni brezplačno priskočiti na pomoč v svoji okolici.
+              </p>
+            </div>
+
+            <CityFilterBar showSearch />
+
+            {(() => {
+              const query = directorySearch.trim().toLowerCase();
+              const neighbors = Object.values(allProfiles).filter((p) => {
+                if (p.role !== 'user' || !p.available_for_neighbor_help) return false;
+                if (cityFilter !== 'ALL' && p.city !== cityFilter) return false;
+                if (!query) return true;
+                const haystack = `${p.full_name} ${p.city} ${p.bio || ''} ${(p.skills || []).join(' ')}`.toLowerCase();
+                return haystack.includes(query);
+              });
+
+              if (neighbors.length === 0) {
+                return (
+                  <div className="bg-white rounded-2xl border border-zinc-200 p-8 text-center text-sm text-zinc-500">
+                    Za izbrani filter trenutno ni najdenih sosedov.
+                  </div>
+                );
+              }
+
+              return (
+                <div className="grid grid-cols-1 gap-3">
+                  {neighbors.map((neighbor) => {
+                    const stats = getUserRatingStats(neighbor.id);
+                    return (
+                      <div key={neighbor.id} className="bg-white rounded-2xl border border-zinc-200 p-5 space-y-3">
+                        <div className="flex items-start justify-between gap-3">
+                          <div>
+                            <div className="flex items-center gap-2">
+                              <button
+                                type="button"
+                                onClick={() => setViewedProfileId(neighbor.id)}
+                                className="text-base font-bold text-zinc-900 hover:underline text-left"
+                              >
+                                {neighbor.full_name}
+                              </button>
+                              <span className="inline-flex items-center gap-0.5 text-xs font-medium text-amber-600 bg-amber-50 px-2 py-0.5 rounded-full">
+                                <Star className="w-3 h-3 fill-amber-500 text-amber-500" />
+                                {stats.avg ? `${stats.avg} (${stats.count})` : 'Nov'}
+                              </span>
+                            </div>
+                            <div className="text-xs text-zinc-500 flex items-center gap-1 mt-0.5">
+                              <MapPin className="w-3.5 h-3.5 text-[#235d39]" /> {neighbor.city}
+                            </div>
+                          </div>
+
+                          <button
+                            type="button"
+                            onClick={() => setViewedProfileId(neighbor.id)}
+                            className="text-xs font-medium text-[#235d39] hover:underline shrink-0"
+                          >
+                            Javni profil →
+                          </button>
+                        </div>
+
+                        {neighbor.bio && (
+                          <p className="text-sm text-zinc-600">{neighbor.bio}</p>
+                        )}
+
+                        {neighbor.skills && neighbor.skills.length > 0 && (
+                          <div className="flex flex-wrap gap-1.5">
+                            {neighbor.skills.map((skill, idx) => (
+                              <span
+                                key={idx}
+                                className="px-2.5 py-1 rounded-lg bg-[#235d39]/8 text-[#235d39] text-xs font-medium"
+                              >
+                                {skill}
+                              </span>
+                            ))}
+                          </div>
+                        )}
+
+                        <ContactInfoBar profile={neighbor} label="Kontakt" />
+                      </div>
+                    );
+                  })}
+                </div>
+              );
+            })()}
+          </div>
+        )}
+
+        {/* NOV ZAVIHEK: SEZNAM MOJSTROV */}
+        {activeTab === 'contractors_list' && currentUser && (
+          <div className="space-y-4">
+            <div>
+              <h1 className="text-xl font-bold">Seznam mojstrov</h1>
+              <p className="text-sm text-zinc-500">
+                Preverjena podjetja in samostojni podjetniki (s.p. / d.o.o.) po Sloveniji.
+              </p>
+            </div>
+
+            <CityFilterBar showSearch />
+
+            {(() => {
+              const query = directorySearch.trim().toLowerCase();
+              const contractors = Object.values(allProfiles).filter((p) => {
+                if (p.role !== 'contractor') return false;
+                if (cityFilter !== 'ALL' && p.city !== cityFilter) return false;
+                if (!query) return true;
+                const haystack = `${p.company_name || ''} ${p.full_name} ${p.city} ${p.bio || ''} ${(p.skills || []).join(' ')}`.toLowerCase();
+                return haystack.includes(query);
+              });
+
+              if (contractors.length === 0) {
+                return (
+                  <div className="bg-white rounded-2xl border border-zinc-200 p-8 text-center text-sm text-zinc-500">
+                    Za izbrani filter trenutno ni registriranih mojstrov.
+                  </div>
+                );
+              }
+
+              return (
+                <div className="grid grid-cols-1 gap-3">
+                  {contractors.map((contractor) => {
+                    const stats = getUserRatingStats(contractor.id);
+                    return (
+                      <div key={contractor.id} className="bg-white rounded-2xl border border-zinc-200 p-5 space-y-3">
+                        <div className="flex items-start justify-between gap-3">
+                          <div>
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => setViewedProfileId(contractor.id)}
+                                className="text-base font-bold text-zinc-900 hover:underline text-left"
+                              >
+                                {contractor.company_name || contractor.full_name}
+                              </button>
+                              {contractor.is_verified && (
+                                <CheckCircle2 className="w-4 h-4 text-[#235d39] shrink-0" />
+                              )}
+                              <span className="inline-flex items-center gap-0.5 text-xs font-medium text-amber-600 bg-amber-50 px-2 py-0.5 rounded-full">
+                                <Star className="w-3 h-3 fill-amber-500 text-amber-500" />
+                                {stats.avg ? `${stats.avg} (${stats.count})` : 'Nov'}
+                              </span>
+                            </div>
+                            <div className="text-xs text-zinc-500 flex flex-wrap items-center gap-2 mt-0.5">
+                              <span className="inline-flex items-center gap-1">
+                                <MapPin className="w-3.5 h-3.5 text-amber-600" /> {contractor.city}
+                              </span>
+                              {contractor.company_name && (
+                                <>
+                                  <span>•</span>
+                                  <span>Kontaktna oseba: {contractor.full_name}</span>
+                                </>
+                              )}
+                            </div>
+                          </div>
+
+                          <button
+                            type="button"
+                            onClick={() => setViewedProfileId(contractor.id)}
+                            className="text-xs font-medium text-[#235d39] hover:underline shrink-0"
+                          >
+                            Javni profil →
+                          </button>
+                        </div>
+
+                        {contractor.bio && (
+                          <p className="text-sm text-zinc-600">{contractor.bio}</p>
+                        )}
+
+                        {contractor.skills && contractor.skills.length > 0 && (
+                          <div className="flex flex-wrap gap-1.5">
+                            {contractor.skills.map((skill, idx) => (
+                              <span
+                                key={idx}
+                                className="px-2.5 py-1 rounded-lg bg-amber-50 text-amber-900 text-xs font-medium"
+                              >
+                                {skill}
+                              </span>
+                            ))}
+                          </div>
+                        )}
+
+                        <ContactInfoBar profile={contractor} label="Kontakt" />
+                      </div>
+                    );
+                  })}
+                </div>
+              );
+            })()}
+          </div>
+        )}
+
         {/* 5. ZAVIHEK: MOJ RAČUN */}
         {activeTab === 'profile' && currentUser && (
           <div className="space-y-6">
@@ -2290,7 +2708,7 @@ export default function KdoZnaApp() {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-medium text-zinc-500 mb-1">Telefonska številka (vidna ob oddaji ponudbe)</label>
+                  <label className="block text-xs font-medium text-zinc-500 mb-1">Telefonska številka (vidna v imeniku in ob ponudbah)</label>
                   <input
                     type="text"
                     value={editPhone}
@@ -2313,7 +2731,7 @@ export default function KdoZnaApp() {
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-zinc-500 mb-1">Veščine / Orodje (ločeno z vejico)</label>
+                <label className="block text-xs font-medium text-zinc-500 mb-1">Veščine / Orodje / Storitve (ločeno z vejico)</label>
                 <input
                   type="text"
                   value={editSkills}
@@ -2331,7 +2749,7 @@ export default function KdoZnaApp() {
                     onChange={(e) => setEditNeighborAvailable(e.target.checked)}
                     className="rounded border-zinc-300 text-[#235d39] focus:ring-[#235d39]"
                   />
-                  <span className="text-sm text-zinc-700">Želim pomagati sosedom v bližini (brezplačna sosedska pomoč)</span>
+                  <span className="text-sm text-zinc-700">Želim pomagati sosedom v bližini (prikaži me na seznamu sosedov)</span>
                 </label>
               )}
 

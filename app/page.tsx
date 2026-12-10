@@ -71,8 +71,93 @@ interface Profile {
   skills: string[];
   available_for_neighbor_help: boolean;
   is_verified: boolean;
+  is_registered?: boolean;
   created_at: string;
 }
+
+// TESTNA PODJETJA (še neregistrirana v aplikacijo – ko se registrirajo, se samodejno nadomestijo)
+const TEST_COMPANIES: Profile[] = [
+  {
+    id: 'test-company-1',
+    email: 'info@vodovod-novak.si',
+    role: 'contractor',
+    full_name: 'Matej Novak',
+    company_name: 'Vodovod in ogrevanje Novak s.p.',
+    tax_id: '54829103',
+    city: 'Oplotnica',
+    phone: '041 512 890',
+    bio: 'Hitra popravila vodovodnih inštalacij, menjava ventilov, sifonov, bojlerjev in radiatorjev v Oplotnici ter okolici.',
+    skills: ['Vodovod in ogrevanje', 'Hišna popravila (hišnik)'],
+    available_for_neighbor_help: false,
+    is_verified: false,
+    is_registered: false,
+    created_at: '2026-01-10T10:00:00Z',
+  },
+  {
+    id: 'test-company-2',
+    email: 'kontakt@elektro-kovac.si',
+    role: 'contractor',
+    full_name: 'Gregor Kovač',
+    company_name: 'Elektro Kovač d.o.o.',
+    tax_id: '73910482',
+    city: 'Slovenska Bistrica',
+    phone: '031 644 210',
+    bio: 'Elektroinštalacije v stanovanjskih hišah, menjava varovalk, vtičnic, stikal in priklop gospodinjskih aparatov.',
+    skills: ['Elektroinštalacije', 'Hišna popravila (hišnik)'],
+    available_for_neighbor_help: false,
+    is_verified: false,
+    is_registered: false,
+    created_at: '2026-01-12T10:00:00Z',
+  },
+  {
+    id: 'test-company-3',
+    email: 'pleskarstvo.horvat@gmail.com',
+    role: 'contractor',
+    full_name: 'Dejan Horvat',
+    company_name: 'Slikopleskarstvo Horvat s.p.',
+    tax_id: '39201845',
+    city: 'Maribor',
+    phone: '040 823 115',
+    bio: 'Beljenje stanovanj, glajenje sten (kitanje), sanacija vlage in plesni ter barvanje lesenih napuščev.',
+    skills: ['Slikopleskarstvo in fasaderstvo'],
+    available_for_neighbor_help: false,
+    is_verified: false,
+    is_registered: false,
+    created_at: '2026-01-14T10:00:00Z',
+  },
+  {
+    id: 'test-company-4',
+    email: 'mizarstvo.zupan@siol.net',
+    role: 'contractor',
+    full_name: 'Aleš Zupan',
+    company_name: 'Mizarstvo in montaža Zupan s.p.',
+    tax_id: '81047293',
+    city: 'Ljubljana',
+    phone: '051 390 442',
+    bio: 'Montaža kuhinj in pohištva po meri, polaganje laminata in parketa ter popravilo notranjih vrat.',
+    skills: ['Mizarstvo in montaža pohištva', 'Keramičarstvo in talne obloge'],
+    available_for_neighbor_help: false,
+    is_verified: false,
+    is_registered: false,
+    created_at: '2026-01-15T10:00:00Z',
+  },
+  {
+    id: 'test-company-5',
+    email: 'ureditev.okolice@krajnc.si',
+    role: 'contractor',
+    full_name: 'Boštjan Krajnc',
+    company_name: 'Zeleni vrt Krajnc s.p.',
+    tax_id: '62940173',
+    city: 'Celje',
+    phone: '041 778 302',
+    bio: 'Košnja trave, obrezovanje žive meje in sadnega drevja, čiščenje dvorišč ter odvoz zelenega odpada.',
+    skills: ['Urejanje okolice in vrtnarjenje', 'Čiščenje in vzdrževanje'],
+    available_for_neighbor_help: false,
+    is_verified: false,
+    is_registered: false,
+    created_at: '2026-01-16T10:00:00Z',
+  },
+];
 
 interface FollowUpQuestion {
   question: string;
@@ -440,7 +525,7 @@ export default function KdoZnaApp() {
     const { data: profilesData } = await supabase.from('profiles').select('*');
     const profMap: Record<string, Profile> = {};
     (profilesData || []).forEach((p: Profile) => {
-      profMap[p.id] = p;
+      profMap[p.id] = { ...p, is_registered: true };
     });
     setAllProfiles(profMap);
 
@@ -491,6 +576,39 @@ export default function KdoZnaApp() {
       count: userReviews.length,
       reviews: userReviews,
     };
+  }
+
+  // Združen seznam registriranih in še neregistriranih (testnih) podjetij
+  function getCombinedContractors(): Profile[] {
+    const registeredContractors = Object.values(allProfiles)
+      .filter((p) => p.role === 'contractor')
+      .map((p) => ({ ...p, is_registered: true }));
+
+    // Če se je testno podjetje vmes že registriralo (po davčni št. ali nazivu), skrij testni duplikat
+    const registeredTaxIds = new Set(
+      registeredContractors.map((c) => c.tax_id?.trim()).filter(Boolean)
+    );
+    const registeredNames = new Set(
+      registeredContractors
+        .map((c) => (c.company_name || c.full_name).trim().toLowerCase())
+        .filter(Boolean)
+    );
+
+    const unRegisteredTestCompanies = TEST_COMPANIES.filter((tc) => {
+      if (tc.tax_id && registeredTaxIds.has(tc.tax_id.trim())) return false;
+      const tcName = (tc.company_name || tc.full_name).trim().toLowerCase();
+      if (registeredNames.has(tcName)) return false;
+      return true;
+    }).map((tc) => ({ ...tc, is_registered: false }));
+
+    // Registrirana podjetja so vedno prikazana pred neregistriranimi
+    return [...registeredContractors, ...unRegisteredTestCompanies];
+  }
+
+  // Poišči profil v bazi ali med testnimi podjetji (za javni predogled)
+  function findProfileById(id: string): Profile | undefined {
+    if (allProfiles[id]) return allProfiles[id];
+    return TEST_COMPANIES.find((tc) => tc.id === id);
   }
 
   // Prijava / Registracija
@@ -1097,7 +1215,7 @@ export default function KdoZnaApp() {
     }
   }
 
-  // KOMPONENTA ZA PRIKAZ TEHNIČNEGA NAČRTA (OPCIJSKO S GUMBOM ZA KOPIRANJE LE PRI NOVI ANALIZI)
+  // KOMPONENTA ZA PRIKAZ TEHNIČNEGA NAČRTA
   function AIPlanDetails({ plan, copyKey }: { plan: AIAnalysis; copyKey?: string }) {
     const isCopied = copyKey ? copiedId === copyKey : false;
 
@@ -1337,14 +1455,15 @@ export default function KdoZnaApp() {
 
   function SloveniaCommunityMap() {
     const profilesList = Object.values(allProfiles);
+    const allContractorsList = getCombinedContractors();
     const totalNeighbors = profilesList.filter((p) => p.role === 'user' && p.available_for_neighbor_help).length;
-    const totalContractors = profilesList.filter((p) => p.role === 'contractor').length;
+    const totalContractors = allContractorsList.length;
 
     const selectedNeighbors = profilesList.filter(
       (p) => p.city === city && p.role === 'user' && p.available_for_neighbor_help
     ).length;
-    const selectedContractors = profilesList.filter(
-      (p) => p.city === city && p.role === 'contractor'
+    const selectedContractors = allContractorsList.filter(
+      (p) => p.city === city
     ).length;
 
     const getRadius = (count: number) => Math.min(36, 18 + Math.sqrt(count) * 6.5);
@@ -2980,13 +3099,13 @@ export default function KdoZnaApp() {
           </div>
         )}
 
-        {/* ZAVIHEK: SEZNAM MOJSTROV */}
+        {/* ZAVIHEK: SEZNAM MOJSTROV (REGISTRIRANA PODJETJA + TESTNA PODJETJA) */}
         {activeTab === 'contractors_list' && currentUser && (
           <div className="space-y-4">
             <div>
               <h1 className="text-xl font-bold">Seznam mojstrov</h1>
               <p className="text-sm text-zinc-500">
-                Preverjena podjetja in samostojni podjetniki (s.p. / d.o.o.) po Sloveniji.
+                Podjetja in samostojni podjetniki (s.p. / d.o.o.) po Sloveniji.
               </p>
             </div>
 
@@ -2994,8 +3113,7 @@ export default function KdoZnaApp() {
 
             {(() => {
               const query = directorySearch.trim().toLowerCase();
-              const contractors = Object.values(allProfiles).filter((p) => {
-                if (p.role !== 'contractor') return false;
+              const contractors = getCombinedContractors().filter((p) => {
                 if (cityFilter !== 'ALL' && p.city !== cityFilter) return false;
                 if (categoryFilter !== 'ALL' && !(p.skills || []).includes(categoryFilter)) return false;
                 if (!query) return true;
@@ -3006,7 +3124,7 @@ export default function KdoZnaApp() {
               if (contractors.length === 0) {
                 return (
                   <div className="bg-white rounded-2xl border border-zinc-200 p-8 text-center text-sm text-zinc-500">
-                    Za izbrani filter trenutno ni registriranih mojstrov.
+                    Za izbrani filter trenutno ni najdenih podjetij.
                   </div>
                 );
               }
@@ -3014,12 +3132,21 @@ export default function KdoZnaApp() {
               return (
                 <div className="grid grid-cols-1 gap-3">
                   {contractors.map((contractor) => {
-                    const stats = getUserRatingStats(contractor.id);
+                    const isRegistered = contractor.is_registered !== false;
+                    const stats = isRegistered ? getUserRatingStats(contractor.id) : { avg: null, count: 0, reviews: [] };
+
                     return (
-                      <div key={contractor.id} className="bg-white rounded-2xl border border-zinc-200 p-5 space-y-3">
+                      <div
+                        key={contractor.id}
+                        className={`rounded-2xl border p-5 space-y-3 ${
+                          isRegistered
+                            ? 'bg-white border-[#235d39]/30 shadow-xs'
+                            : 'bg-white/80 border-zinc-200'
+                        }`}
+                      >
                         <div className="flex items-start justify-between gap-3">
                           <div>
-                            <div className="flex flex-wrap items-center gap-1.5">
+                            <div className="flex flex-wrap items-center gap-2">
                               <button
                                 type="button"
                                 onClick={() => setViewedProfileId(contractor.id)}
@@ -3027,15 +3154,26 @@ export default function KdoZnaApp() {
                               >
                                 {contractor.company_name || contractor.full_name}
                               </button>
-                              {contractor.is_verified && (
-                                <CheckCircle2 className="w-4 h-4 text-[#235d39] shrink-0" />
+
+                              {isRegistered ? (
+                                <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#235d39] bg-[#235d39]/10 px-2 py-0.5 rounded-full">
+                                  <CheckCircle2 className="w-3 h-3" /> Registriran
+                                </span>
+                              ) : (
+                                <span className="inline-flex items-center gap-1 text-[11px] font-medium text-zinc-500 bg-zinc-100 px-2 py-0.5 rounded-full">
+                                  Še ni registriran
+                                </span>
                               )}
-                              <span className="inline-flex items-center gap-0.5 text-xs font-medium text-amber-600 bg-amber-50 px-2 py-0.5 rounded-full">
-                                <Star className="w-3 h-3 fill-amber-500 text-amber-500" />
-                                {stats.avg ? `${stats.avg} (${stats.count})` : 'Nov'}
-                              </span>
+
+                              {isRegistered && (
+                                <span className="inline-flex items-center gap-0.5 text-xs font-medium text-amber-600 bg-amber-50 px-2 py-0.5 rounded-full">
+                                  <Star className="w-3 h-3 fill-amber-500 text-amber-500" />
+                                  {stats.avg ? `${stats.avg} (${stats.count})` : 'Nov'}
+                                </span>
+                              )}
                             </div>
-                            <div className="text-xs text-zinc-500 flex flex-wrap items-center gap-2 mt-0.5">
+
+                            <div className="text-xs text-zinc-500 flex flex-wrap items-center gap-2 mt-1">
                               <span className="inline-flex items-center gap-1">
                                 <MapPin className="w-3.5 h-3.5 text-amber-600" /> {contractor.city}
                               </span>
@@ -3053,7 +3191,7 @@ export default function KdoZnaApp() {
                             onClick={() => setViewedProfileId(contractor.id)}
                             className="text-xs font-medium text-[#235d39] hover:underline shrink-0"
                           >
-                            Javni profil →
+                            Podrobnosti →
                           </button>
                         </div>
 
@@ -3415,18 +3553,34 @@ export default function KdoZnaApp() {
         </div>
       )}
 
-      {/* MODAL: JAVNI PROFIL UPORABNIKA */}
-      {viewedProfileId && allProfiles[viewedProfileId] && (() => {
-        const prof = allProfiles[viewedProfileId];
-        const stats = getUserRatingStats(prof.id);
+      {/* MODAL: JAVNI PROFIL UPORABNIKA / PODJETJA */}
+      {viewedProfileId && (() => {
+        const prof = findProfileById(viewedProfileId);
+        if (!prof) return null;
+        const isRegistered = prof.is_registered !== false;
+        const stats = isRegistered ? getUserRatingStats(prof.id) : { avg: null, count: 0, reviews: [] };
+
         return (
           <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4">
             <div className="bg-white rounded-2xl max-w-lg w-full p-6 space-y-4 shadow-xl max-h-[85vh] overflow-y-auto">
               <div className="flex items-start justify-between">
                 <div>
-                  <span className="text-xs font-semibold uppercase tracking-wider text-[#235d39]">
-                    {prof.role === 'contractor' ? 'Verificirano podjetje / s.p.' : 'Član skupnosti'}
-                  </span>
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs font-semibold uppercase tracking-wider text-[#235d39]">
+                      {prof.role === 'contractor' ? 'Podjetje / s.p.' : 'Član skupnosti'}
+                    </span>
+                    {prof.role === 'contractor' && (
+                      isRegistered ? (
+                        <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#235d39] bg-[#235d39]/10 px-2 py-0.5 rounded-full">
+                          <CheckCircle2 className="w-3 h-3" /> Registriran
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 text-[11px] font-medium text-zinc-500 bg-zinc-100 px-2 py-0.5 rounded-full">
+                          Še ni registriran
+                        </span>
+                      )
+                    )}
+                  </div>
                   <h2 className="text-xl font-bold mt-0.5">
                     {prof.role === 'contractor' && prof.company_name ? prof.company_name : prof.full_name}
                   </h2>
@@ -3439,13 +3593,15 @@ export default function KdoZnaApp() {
                 </button>
               </div>
 
-              <div className="flex items-center gap-4 p-3.5 rounded-xl bg-zinc-50 border border-zinc-100">
-                <div className="flex items-center gap-1.5">
-                  <Star className="w-5 h-5 fill-amber-400 text-amber-400" />
-                  <span className="text-lg font-bold">{stats.avg || 'Brez ocen'}</span>
-                  <span className="text-xs text-zinc-500">({stats.count} mnenj)</span>
+              {isRegistered && (
+                <div className="flex items-center gap-4 p-3.5 rounded-xl bg-zinc-50 border border-zinc-100">
+                  <div className="flex items-center gap-1.5">
+                    <Star className="w-5 h-5 fill-amber-400 text-amber-400" />
+                    <span className="text-lg font-bold">{stats.avg || 'Brez ocen'}</span>
+                    <span className="text-xs text-zinc-500">({stats.count} mnenj)</span>
+                  </div>
                 </div>
-              </div>
+              )}
 
               {prof.role === 'contractor' && (
                 <ContactInfoBar profile={prof} label="Kontakt" />
@@ -3470,29 +3626,39 @@ export default function KdoZnaApp() {
                 </div>
               )}
 
-              <div className="pt-3 border-t border-zinc-100 space-y-3">
-                <h3 className="text-sm font-bold">Prejeta mnenja ({stats.count})</h3>
-                {stats.reviews.length === 0 ? (
-                  <p className="text-xs text-zinc-500">Uporabnik še nima prejetih ocen.</p>
-                ) : (
-                  stats.reviews.map((rev) => (
-                    <div key={rev.id} className="p-3 rounded-xl border border-zinc-100 bg-zinc-50/50 text-xs space-y-1">
-                      <div className="flex items-center justify-between">
-                        <span className="font-semibold">{rev.reviewer?.full_name || 'Uporabnik'}</span>
-                        <span className="text-amber-600 font-bold">{'★'.repeat(rev.rating)}</span>
-                      </div>
-                      {rev.tags && rev.tags.length > 0 && (
-                        <div className="flex flex-wrap gap-1">
-                          {rev.tags.map((t, i) => (
-                            <span key={i} className="px-2 py-0.5 rounded bg-[#235d39]/10 text-[#235d39] text-[11px]">{t}</span>
-                          ))}
+              {!isRegistered && prof.role === 'contractor' && (
+                <div className="p-3.5 rounded-xl bg-zinc-50 border border-zinc-200/80 text-xs text-zinc-600 space-y-2">
+                  <p>
+                    To podjetje še nima aktivnega računa na platformi <strong>kdo zna?</strong>, zato še ne prejema spletnih povpraševanj prek aplikacije. Lahko pa jih kontaktirate neposredno po telefonu ali e-pošti.
+                  </p>
+                </div>
+              )}
+
+              {isRegistered && (
+                <div className="pt-3 border-t border-zinc-100 space-y-3">
+                  <h3 className="text-sm font-bold">Prejeta mnenja ({stats.count})</h3>
+                  {stats.reviews.length === 0 ? (
+                    <p className="text-xs text-zinc-500">Uporabnik še nima prejetih ocen.</p>
+                  ) : (
+                    stats.reviews.map((rev) => (
+                      <div key={rev.id} className="p-3 rounded-xl border border-zinc-100 bg-zinc-50/50 text-xs space-y-1">
+                        <div className="flex items-center justify-between">
+                          <span className="font-semibold">{rev.reviewer?.full_name || 'Uporabnik'}</span>
+                          <span className="text-amber-600 font-bold">{'★'.repeat(rev.rating)}</span>
                         </div>
-                      )}
-                      {rev.comment && <p className="text-zinc-600 pt-1">{rev.comment}</p>}
-                    </div>
-                  ))
-                )}
-              </div>
+                        {rev.tags && rev.tags.length > 0 && (
+                          <div className="flex flex-wrap gap-1">
+                            {rev.tags.map((t, i) => (
+                              <span key={i} className="px-2 py-0.5 rounded bg-[#235d39]/10 text-[#235d39] text-[11px]">{t}</span>
+                            ))}
+                          </div>
+                        )}
+                        {rev.comment && <p className="text-zinc-600 pt-1">{rev.comment}</p>}
+                      </div>
+                    ))
+                  )}
+                </div>
+              )}
             </div>
           </div>
         );

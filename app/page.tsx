@@ -252,13 +252,17 @@ export default function KdoZnaApp() {
   const [aiResult, setAiResult] = useState<AIAnalysis | null>(null);
   const [rejectionWarning, setRejectionWarning] = useState<string | null>(null);
 
-  // Shranjevanje in kopiranje načrtov
+  // Shranjevanje, kopiranje in razpiranje načrtov
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [expandedPlanIds, setExpandedPlanIds] = useState<Record<string, boolean>>({});
   const [savingDiyPlan, setSavingDiyPlan] = useState(false);
   const [savedDiySuccess, setSavedDiySuccess] = useState(false);
 
-  // Izbira prejemnikov objave
+  // Izbira prejemnikov objave pri shranjenih načrtih (v zavihku Moji načrti)
+  const [planPublishTargets, setPlanPublishTargets] = useState<Record<string, { neighbor: boolean; contractor: boolean }>>({});
+  const [publishingPlanId, setPublishingPlanId] = useState<string | null>(null);
+
+  // Izbira prejemnikov objave pri novem projektu
   const [publishNeighbors, setPublishNeighbors] = useState(false);
   const [publishContractors, setPublishContractors] = useState(false);
   const [publishing, setPublishing] = useState(false);
@@ -417,7 +421,6 @@ export default function KdoZnaApp() {
       );
     }
     setShowNotifications(false);
-    // Podpora za starejša obvestila, ki so imela link_tab 'my_requests'
     const targetTab = (notif.link_tab as string) === 'my_requests' ? 'my_projects' : notif.link_tab;
     setActiveTab(targetTab);
   }
@@ -697,7 +700,7 @@ export default function KdoZnaApp() {
     }
   }
 
-  // Zasebno shranjevanje analize med "Moji načrti" (uporabi AI generiran naslov in kratek opis)
+  // Zasebno shranjevanje analize med "Moji načrti"
   async function handleSavePrivateDiyPlan() {
     if (!currentUser) {
       setShowAuthModal(true);
@@ -735,7 +738,7 @@ export default function KdoZnaApp() {
     }
   }
 
-  // Objava projekta sosedom/mojstrom (uporabi AI generiran naslov in enoten AI opis – brez surovih promptov)
+  // Objava projekta sosedom/mojstrom
   async function handlePublishSelected() {
     if (!currentUser) {
       setShowAuthModal(true);
@@ -819,9 +822,26 @@ export default function KdoZnaApp() {
     }
   }
 
-  // Pretvorba zasebnega načrta (iz "Moji načrti") v objavljen projekt (v "Moji projekti")
-  async function handleUpgradeDiyToPublic(req: RequestItem, level: 'neighbor' | 'contractor' | 'both') {
+  // Pretvorba zasebnega načrta (iz "Moji načrti") v objavljen projekt (sosedom, mojstrom ali obema)
+  async function handlePublishSavedPlan(req: RequestItem) {
     if (!currentUser) return;
+    const selection = planPublishTargets[req.id] || { neighbor: false, contractor: false };
+    const effectiveNeighbor = req.risk_level === 'high' ? false : selection.neighbor;
+    const effectiveContractor = selection.contractor;
+
+    if (!effectiveNeighbor && !effectiveContractor) {
+      alert('Označite vsaj eno možnost (Sosedom ali Mojstrom).');
+      return;
+    }
+
+    const level: 'neighbor' | 'contractor' | 'both' =
+      effectiveNeighbor && effectiveContractor
+        ? 'both'
+        : effectiveNeighbor
+        ? 'neighbor'
+        : 'contractor';
+
+    setPublishingPlanId(req.id);
     try {
       const { error } = await supabase
         .from('requests')
@@ -856,6 +876,8 @@ export default function KdoZnaApp() {
       setActiveTab('my_projects');
     } catch (err: any) {
       alert('Napaka pri objavi načrta: ' + err.message);
+    } finally {
+      setPublishingPlanId(null);
     }
   }
 
@@ -1075,9 +1097,9 @@ export default function KdoZnaApp() {
     }
   }
 
-  // KOMPONENTA ZA PRIKAZ TEHNIČNEGA NAČRTA
-  function AIPlanDetails({ plan, copyKey }: { plan: AIAnalysis; copyKey: string }) {
-    const isCopied = copiedId === copyKey;
+  // KOMPONENTA ZA PRIKAZ TEHNIČNEGA NAČRTA (OPCIJSKO S GUMBOM ZA KOPIRANJE LE PRI NOVI ANALIZI)
+  function AIPlanDetails({ plan, copyKey }: { plan: AIAnalysis; copyKey?: string }) {
+    const isCopied = copyKey ? copiedId === copyKey : false;
 
     return (
       <div className="space-y-4 text-sm">
@@ -1097,25 +1119,27 @@ export default function KdoZnaApp() {
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={() => handleCopyPlan(plan, copyKey)}
-            className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-medium border transition shrink-0 ${
-              isCopied
-                ? 'bg-[#235d39] text-white border-[#235d39]'
-                : 'bg-white text-zinc-800 border-zinc-200 hover:border-[#235d39]/60'
-            }`}
-          >
-            {isCopied ? (
-              <>
-                <Check className="w-3.5 h-3.5" /> Kopirano
-              </>
-            ) : (
-              <>
-                <Copy className="w-3.5 h-3.5 text-[#235d39]" /> Kopiraj načrt
-              </>
-            )}
-          </button>
+          {copyKey && (
+            <button
+              type="button"
+              onClick={() => handleCopyPlan(plan, copyKey)}
+              className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-medium border transition shrink-0 ${
+                isCopied
+                  ? 'bg-[#235d39] text-white border-[#235d39]'
+                  : 'bg-white text-zinc-800 border-zinc-200 hover:border-[#235d39]/60'
+              }`}
+            >
+              {isCopied ? (
+                <>
+                  <Check className="w-3.5 h-3.5" /> Kopirano
+                </>
+              ) : (
+                <>
+                  <Copy className="w-3.5 h-3.5 text-[#235d39]" /> Kopiraj načrt
+                </>
+              )}
+            </button>
+          )}
         </div>
 
         {(plan.riskLevel === 'high' || plan.riskLevel === 'medium') && (
@@ -1475,7 +1499,6 @@ export default function KdoZnaApp() {
 
   const unreadCount = notifications.filter((n) => !n.is_read).length;
 
-  // Ločeno štetje objavljenih projektov in zasebnih načrtov
   const myPublishedProjects = currentUser
     ? requests.filter((r) => r.user_id === currentUser.id && r.service_level !== 'diy')
     : [];
@@ -1627,7 +1650,7 @@ export default function KdoZnaApp() {
                   )}
                 </div>
 
-                {/* UPORABNIŠKI MENI (LOČENI MOJI PROJEKTI IN MOJI NAČRTI) */}
+                {/* UPORABNIŠKI MENI */}
                 <div className="relative" ref={userMenuRef}>
                   <button
                     onClick={() => {
@@ -2147,26 +2170,28 @@ export default function KdoZnaApp() {
                   (rev) => rev.request_id === req.id && rev.reviewer_id === currentUser.id
                 );
                 const isPlanExpanded = !!expandedPlanIds[req.id];
-
-                const serviceLabel =
-                  req.service_level === 'both'
-                    ? 'Sosedje + Mojstri'
-                    : req.service_level === 'neighbor'
-                    ? 'Sosedska pomoč'
-                    : 'Mojster';
+                const hasNeighborTag = req.service_level === 'neighbor' || req.service_level === 'both';
+                const hasContractorTag = req.service_level === 'contractor' || req.service_level === 'both';
 
                 return (
                   <div key={req.id} className="bg-white rounded-2xl border border-zinc-200 p-5 space-y-4">
                     <div className="flex items-start justify-between gap-3">
                       <div className="flex-1 min-w-0">
-                        <div className="flex flex-wrap items-center gap-2 text-xs text-zinc-500">
+                        <div className="flex flex-wrap items-center gap-1.5 text-xs text-zinc-500">
                           <span className="font-medium text-[#235d39]">{req.category}</span>
                           <span>•</span>
                           <span>{req.city}</span>
                           <span>•</span>
-                          <span className="px-2 py-0.5 rounded-full font-medium bg-[#235d39]/10 text-[#235d39]">
-                            {serviceLabel}
-                          </span>
+                          {hasNeighborTag && (
+                            <span className="px-2 py-0.5 rounded-full font-medium bg-[#235d39]/10 text-[#235d39]">
+                              Sosed
+                            </span>
+                          )}
+                          {hasContractorTag && (
+                            <span className="px-2 py-0.5 rounded-full font-medium bg-amber-100 text-amber-800">
+                              Mojster
+                            </span>
+                          )}
                           <span>•</span>
                           {req.status === 'open' && <span className="px-2 py-0.5 rounded-full bg-zinc-100 text-zinc-700 font-medium">Odprto</span>}
                           {req.status === 'assigned' && <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 font-medium">V izvajanju</span>}
@@ -2186,7 +2211,7 @@ export default function KdoZnaApp() {
                       </button>
                     </div>
 
-                    {/* RAZŠIRLJIV AI NAČRT (MATERIAL, ORODJE, KORAKI) */}
+                    {/* SAMO DVA GUMBA: PRIKAŽI NAČRT IN KOPIRAJ NAČRT */}
                     {req.ai_analysis && req.ai_analysis.steps && (
                       <div className="pt-2 border-t border-zinc-100 space-y-3">
                         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -2198,11 +2223,7 @@ export default function KdoZnaApp() {
                             className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-zinc-100 hover:bg-zinc-200/80 text-zinc-900 text-xs font-semibold transition"
                           >
                             <Wrench className="w-3.5 h-3.5 text-[#235d39]" />
-                            <span>
-                              {isPlanExpanded
-                                ? 'Skrij AI načrt in material'
-                                : 'Prikaži AI načrt (material, orodje, koraki)'}
-                            </span>
+                            <span>{isPlanExpanded ? 'Skrij načrt' : 'Prikaži načrt'}</span>
                             {isPlanExpanded ? (
                               <ChevronUp className="w-3.5 h-3.5 text-zinc-500" />
                             ) : (
@@ -2213,10 +2234,10 @@ export default function KdoZnaApp() {
                           <button
                             type="button"
                             onClick={() => handleCopyPlan(req.ai_analysis, `proj-${req.id}`)}
-                            className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium border transition ${
+                            className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-medium border transition ${
                               copiedId === `proj-${req.id}`
                                 ? 'bg-[#235d39] text-white border-[#235d39]'
-                                : 'bg-white text-zinc-700 border-zinc-200 hover:border-[#235d39]/50'
+                                : 'bg-white text-zinc-800 border-zinc-200 hover:border-[#235d39]/50'
                             }`}
                           >
                             {copiedId === `proj-${req.id}` ? (
@@ -2233,7 +2254,7 @@ export default function KdoZnaApp() {
 
                         {isPlanExpanded && (
                           <div className="pt-2">
-                            <AIPlanDetails plan={req.ai_analysis} copyKey={`proj-inner-${req.id}`} />
+                            <AIPlanDetails plan={req.ai_analysis} />
                           </div>
                         )}
                       </div>
@@ -2334,7 +2355,7 @@ export default function KdoZnaApp() {
           </div>
         )}
 
-        {/* ZAVIHEK: MOJI NAČRTI (ZASEBNI DIY NAČRTI, KI NISO BILI POSLANI SOSEDOM ALI MOJSTROM) */}
+        {/* ZAVIHEK: MOJI NAČRTI */}
         {activeTab === 'my_plans' && currentUser && (
           <div className="space-y-4">
             <div>
@@ -2351,6 +2372,9 @@ export default function KdoZnaApp() {
             ) : (
               myPrivatePlans.map((planReq) => {
                 const isPlanExpanded = !!expandedPlanIds[planReq.id];
+                const selection = planPublishTargets[planReq.id] || { neighbor: false, contractor: false };
+                const canSelectNeighbor = planReq.risk_level !== 'high';
+                const hasSelection = (canSelectNeighbor && selection.neighbor) || selection.contractor;
 
                 return (
                   <div key={planReq.id} className="bg-white rounded-2xl border border-zinc-200 p-5 space-y-4">
@@ -2379,6 +2403,7 @@ export default function KdoZnaApp() {
                       </button>
                     </div>
 
+                    {/* SAMO DVA GUMBA: PRIKAŽI NAČRT IN KOPIRAJ NAČRT */}
                     {planReq.ai_analysis && planReq.ai_analysis.steps && (
                       <div className="pt-2 border-t border-zinc-100 space-y-3">
                         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -2390,11 +2415,7 @@ export default function KdoZnaApp() {
                             className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-zinc-100 hover:bg-zinc-200/80 text-zinc-900 text-xs font-semibold transition"
                           >
                             <Wrench className="w-3.5 h-3.5 text-[#235d39]" />
-                            <span>
-                              {isPlanExpanded
-                                ? 'Skrij navodila in material'
-                                : 'Odpri navodila (material, orodje, koraki)'}
-                            </span>
+                            <span>{isPlanExpanded ? 'Skrij načrt' : 'Prikaži načrt'}</span>
                             {isPlanExpanded ? (
                               <ChevronUp className="w-3.5 h-3.5 text-zinc-500" />
                             ) : (
@@ -2405,10 +2426,10 @@ export default function KdoZnaApp() {
                           <button
                             type="button"
                             onClick={() => handleCopyPlan(planReq.ai_analysis, `plan-${planReq.id}`)}
-                            className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium border transition ${
+                            className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-medium border transition ${
                               copiedId === `plan-${planReq.id}`
                                 ? 'bg-[#235d39] text-white border-[#235d39]'
-                                : 'bg-white text-zinc-700 border-zinc-200 hover:border-[#235d39]/50'
+                                : 'bg-white text-zinc-800 border-zinc-200 hover:border-[#235d39]/50'
                             }`}
                           >
                             {copiedId === `plan-${planReq.id}` ? (
@@ -2425,34 +2446,77 @@ export default function KdoZnaApp() {
 
                         {isPlanExpanded && (
                           <div className="pt-2">
-                            <AIPlanDetails plan={planReq.ai_analysis} copyKey={`plan-inner-${planReq.id}`} />
+                            <AIPlanDetails plan={planReq.ai_analysis} />
                           </div>
                         )}
                       </div>
                     )}
 
-                    {/* MOŽNOST PRETVORBE NAČRTA V OBJAVLJEN PROJEKT */}
-                    <div className="pt-3 border-t border-zinc-100 flex flex-wrap items-center justify-between gap-2">
-                      <span className="text-xs text-zinc-500">
-                        Si premislili in želite pomoč? Objavite kot projekt:
-                      </span>
-                      <div className="flex flex-wrap gap-2">
-                        {planReq.risk_level !== 'high' && (
+                    {/* OBJAVA NAČRTA SOSEDOM IN/ALI MOJSTROM (MOŽNO IZBRATI OBA) */}
+                    <div className="pt-3 border-t border-zinc-100 space-y-2.5">
+                      <div className="text-xs font-medium text-zinc-600">
+                        Delite načrt in poiščite pomoč (lahko izberete oba):
+                      </div>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
                           <button
                             type="button"
-                            onClick={() => handleUpgradeDiyToPublic(planReq, 'neighbor')}
-                            className="px-3 py-1.5 rounded-lg bg-[#235d39]/10 text-[#235d39] text-xs font-semibold hover:bg-[#235d39]/20 transition"
+                            disabled={!canSelectNeighbor}
+                            onClick={() =>
+                              setPlanPublishTargets((prev) => ({
+                                ...prev,
+                                [planReq.id]: { ...selection, neighbor: !selection.neighbor },
+                              }))
+                            }
+                            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border transition ${
+                              !canSelectNeighbor
+                                ? 'opacity-40 cursor-not-allowed bg-zinc-50 border-zinc-200 text-zinc-400'
+                                : selection.neighbor
+                                ? 'bg-[#235d39]/10 border-[#235d39] text-[#235d39]'
+                                : 'bg-white border-zinc-200 text-zinc-700 hover:border-zinc-300'
+                            }`}
                           >
-                            Objavi sosedom
+                            <HeartHandshake className="w-3.5 h-3.5" />
+                            <span>Sosedom</span>
+                            {selection.neighbor && canSelectNeighbor && <Check className="w-3.5 h-3.5" />}
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setPlanPublishTargets((prev) => ({
+                                ...prev,
+                                [planReq.id]: { ...selection, contractor: !selection.contractor },
+                              }))
+                            }
+                            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border transition ${
+                              selection.contractor
+                                ? 'bg-amber-50 border-amber-500 text-amber-800'
+                                : 'bg-white border-zinc-200 text-zinc-700 hover:border-zinc-300'
+                            }`}
+                          >
+                            <HardHat className="w-3.5 h-3.5 text-amber-600" />
+                            <span>Mojstrom</span>
+                            {selection.contractor && <Check className="w-3.5 h-3.5" />}
+                          </button>
+                        </div>
+
+                        {hasSelection && (
+                          <button
+                            type="button"
+                            disabled={publishingPlanId === planReq.id}
+                            onClick={() => handlePublishSavedPlan(planReq)}
+                            className="px-4 py-1.5 rounded-xl bg-[#235d39] text-white text-xs font-semibold hover:bg-[#1b482c] disabled:opacity-50 transition"
+                          >
+                            {publishingPlanId === planReq.id
+                              ? 'Objavljam...'
+                              : selection.neighbor && canSelectNeighbor && selection.contractor
+                              ? 'Objavi sosedom in mojstrom'
+                              : selection.neighbor && canSelectNeighbor
+                              ? 'Objavi sosedom'
+                              : 'Objavi mojstrom'}
                           </button>
                         )}
-                        <button
-                          type="button"
-                          onClick={() => handleUpgradeDiyToPublic(planReq, 'contractor')}
-                          className="px-3 py-1.5 rounded-lg bg-[#235d39] text-white text-xs font-semibold hover:bg-[#1b482c] transition"
-                        >
-                          Objavi mojstrom
-                        </button>
                       </div>
                     </div>
                   </div>

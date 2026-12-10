@@ -75,17 +75,17 @@ interface Profile {
   created_at: string;
 }
 
-// TESTNA PODJETJA (še neregistrirana v aplikacijo – ko se registrirajo, se samodejno nadomestijo)
+// TESTNA PODJETJA (še neregistrirana v aplikacijo – brez kontaktov in kontaktne osebe)
 const TEST_COMPANIES: Profile[] = [
   {
     id: 'test-company-1',
-    email: 'info@vodovod-novak.si',
+    email: '',
     role: 'contractor',
-    full_name: 'Matej Novak',
+    full_name: '',
     company_name: 'Vodovod in ogrevanje Novak s.p.',
     tax_id: '54829103',
     city: 'Oplotnica',
-    phone: '041 512 890',
+    phone: '',
     bio: 'Hitra popravila vodovodnih inštalacij, menjava ventilov, sifonov, bojlerjev in radiatorjev v Oplotnici ter okolici.',
     skills: ['Vodovod in ogrevanje', 'Hišna popravila (hišnik)'],
     available_for_neighbor_help: false,
@@ -95,13 +95,13 @@ const TEST_COMPANIES: Profile[] = [
   },
   {
     id: 'test-company-2',
-    email: 'kontakt@elektro-kovac.si',
+    email: '',
     role: 'contractor',
-    full_name: 'Gregor Kovač',
+    full_name: '',
     company_name: 'Elektro Kovač d.o.o.',
     tax_id: '73910482',
     city: 'Slovenska Bistrica',
-    phone: '031 644 210',
+    phone: '',
     bio: 'Elektroinštalacije v stanovanjskih hišah, menjava varovalk, vtičnic, stikal in priklop gospodinjskih aparatov.',
     skills: ['Elektroinštalacije', 'Hišna popravila (hišnik)'],
     available_for_neighbor_help: false,
@@ -111,13 +111,13 @@ const TEST_COMPANIES: Profile[] = [
   },
   {
     id: 'test-company-3',
-    email: 'pleskarstvo.horvat@gmail.com',
+    email: '',
     role: 'contractor',
-    full_name: 'Dejan Horvat',
+    full_name: '',
     company_name: 'Slikopleskarstvo Horvat s.p.',
     tax_id: '39201845',
     city: 'Maribor',
-    phone: '040 823 115',
+    phone: '',
     bio: 'Beljenje stanovanj, glajenje sten (kitanje), sanacija vlage in plesni ter barvanje lesenih napuščev.',
     skills: ['Slikopleskarstvo in fasaderstvo'],
     available_for_neighbor_help: false,
@@ -127,13 +127,13 @@ const TEST_COMPANIES: Profile[] = [
   },
   {
     id: 'test-company-4',
-    email: 'mizarstvo.zupan@siol.net',
+    email: '',
     role: 'contractor',
-    full_name: 'Aleš Zupan',
+    full_name: '',
     company_name: 'Mizarstvo in montaža Zupan s.p.',
     tax_id: '81047293',
     city: 'Ljubljana',
-    phone: '051 390 442',
+    phone: '',
     bio: 'Montaža kuhinj in pohištva po meri, polaganje laminata in parketa ter popravilo notranjih vrat.',
     skills: ['Mizarstvo in montaža pohištva', 'Keramičarstvo in talne obloge'],
     available_for_neighbor_help: false,
@@ -143,13 +143,13 @@ const TEST_COMPANIES: Profile[] = [
   },
   {
     id: 'test-company-5',
-    email: 'ureditev.okolice@krajnc.si',
+    email: '',
     role: 'contractor',
-    full_name: 'Boštjan Krajnc',
+    full_name: '',
     company_name: 'Zeleni vrt Krajnc s.p.',
     tax_id: '62940173',
     city: 'Celje',
-    phone: '041 778 302',
+    phone: '',
     bio: 'Košnja trave, obrezovanje žive meje in sadnega drevja, čiščenje dvorišč ter odvoz zelenega odpada.',
     skills: ['Urejanje okolice in vrtnarjenje', 'Čiščenje in vzdrževanje'],
     available_for_neighbor_help: false,
@@ -584,7 +584,6 @@ export default function KdoZnaApp() {
       .filter((p) => p.role === 'contractor')
       .map((p) => ({ ...p, is_registered: true }));
 
-    // Če se je testno podjetje vmes že registriralo (po davčni št. ali nazivu), skrij testni duplikat
     const registeredTaxIds = new Set(
       registeredContractors.map((c) => c.tax_id?.trim()).filter(Boolean)
     );
@@ -601,11 +600,9 @@ export default function KdoZnaApp() {
       return true;
     }).map((tc) => ({ ...tc, is_registered: false }));
 
-    // Registrirana podjetja so vedno prikazana pred neregistriranimi
     return [...registeredContractors, ...unRegisteredTestCompanies];
   }
 
-  // Poišči profil v bazi ali med testnimi podjetji (za javni predogled)
   function findProfileById(id: string): Profile | undefined {
     if (allProfiles[id]) return allProfiles[id];
     return TEST_COMPANIES.find((tc) => tc.id === id);
@@ -1356,17 +1353,19 @@ export default function KdoZnaApp() {
   }
 
   function ContactInfoBar({ profile, label }: { profile?: Profile; label?: string }) {
-    if (!profile) return null;
+    if (!profile || (!profile.email && !profile.phone)) return null;
     return (
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-zinc-700 bg-white px-3 py-2 rounded-lg border border-zinc-200/80">
         {label && <span className="font-semibold text-zinc-900">{label}:</span>}
-        <a
-          href={`mailto:${profile.email}`}
-          className="inline-flex items-center gap-1 text-[#235d39] hover:underline font-medium"
-        >
-          <Mail className="w-3.5 h-3.5 shrink-0" />
-          {profile.email}
-        </a>
+        {profile.email && (
+          <a
+            href={`mailto:${profile.email}`}
+            className="inline-flex items-center gap-1 text-[#235d39] hover:underline font-medium"
+          >
+            <Mail className="w-3.5 h-3.5 shrink-0" />
+            {profile.email}
+          </a>
+        )}
         {profile.phone && (
           <a
             href={`tel:${profile.phone.replace(/\s+/g, '')}`}
@@ -1453,27 +1452,33 @@ export default function KdoZnaApp() {
     );
   }
 
+  // KOMPONENTA: ZEMLJEVID SLOVENIJE (PRIKAŽE KROGCE ZA VSE KRAJE S SOSEDI ALI MOJSTRI, VKLJUČNO S TESTNIMI PODJETJI)
   function SloveniaCommunityMap() {
     const profilesList = Object.values(allProfiles);
     const allContractorsList = getCombinedContractors();
+
     const totalNeighbors = profilesList.filter((p) => p.role === 'user' && p.available_for_neighbor_help).length;
     const totalContractors = allContractorsList.length;
 
-    const selectedNeighbors = profilesList.filter(
-      (p) => p.city === city && p.role === 'user' && p.available_for_neighbor_help
-    ).length;
-    const selectedContractors = allContractorsList.filter(
-      (p) => p.city === city
-    ).length;
+    const cityStats: Record<string, { neighbors: number; contractors: number }> = {};
+    SLOVENIAN_CITIES.forEach((c) => {
+      cityStats[c] = { neighbors: 0, contractors: 0 };
+    });
 
-    const getRadius = (count: number) => Math.min(36, 18 + Math.sqrt(count) * 6.5);
+    profilesList.forEach((p) => {
+      if (p.role === 'user' && p.available_for_neighbor_help) {
+        if (!cityStats[p.city]) cityStats[p.city] = { neighbors: 0, contractors: 0 };
+        cityStats[p.city].neighbors += 1;
+      }
+    });
 
-    const gps = CITY_GPS[city] || CITY_GPS['Ljubljana'];
-    const coords = projectToSimpleMaps(gps.lat, gps.lon);
-    const hasNeighbors = selectedNeighbors > 0;
-    const hasContractors = selectedContractors > 0;
-    const nRadius = hasNeighbors ? getRadius(selectedNeighbors) : 0;
-    const cRadius = hasContractors ? getRadius(selectedContractors) : 0;
+    allContractorsList.forEach((c) => {
+      if (!cityStats[c.city]) cityStats[c.city] = { neighbors: 0, contractors: 0 };
+      cityStats[c.city].contractors += 1;
+    });
+
+    const getRadius = (count: number) => Math.min(34, 15 + Math.sqrt(count) * 6.5);
+    const selectedStats = cityStats[city] || { neighbors: 0, contractors: 0 };
 
     return (
       <div className="bg-white rounded-2xl border border-zinc-200 p-4 sm:p-5 space-y-4 shadow-xs">
@@ -1506,8 +1511,8 @@ export default function KdoZnaApp() {
           <div className="text-zinc-700 font-medium">
             <span>
               <strong>{city}:</strong>{' '}
-              <span className="text-[#235d39]">{selectedNeighbors} sosedov</span>,{' '}
-              <span className="text-amber-600">{selectedContractors} mojstrov</span>
+              <span className="text-[#235d39]">{selectedStats.neighbors} sosedov</span>,{' '}
+              <span className="text-amber-600">{selectedStats.contractors} mojstrov</span>
             </span>
           </div>
         </div>
@@ -1515,9 +1520,9 @@ export default function KdoZnaApp() {
         <div className="relative w-full overflow-hidden rounded-xl bg-gradient-to-b from-zinc-50/70 to-zinc-100/50 border border-zinc-100">
           <svg
             viewBox="0 0 1000 660"
-            className="w-full h-auto max-h-[380px] select-none"
+            className="w-full h-auto max-h-[380px] select-none touch-manipulation"
             role="img"
-            aria-label={`Zemljevid Slovenije – izbran kraj ${city}`}
+            aria-label="Zemljevid Slovenije s številom sosedov in mojstrov"
           >
             <image
               href="/slovenia.svg"
@@ -1528,88 +1533,93 @@ export default function KdoZnaApp() {
               opacity="0.32"
             />
 
-            <g>
-              {!hasNeighbors && !hasContractors && (
-                <g>
-                  <circle
-                    cx={coords.x}
-                    cy={coords.y}
-                    r="16"
-                    fill="#235d39"
-                    fillOpacity="0.18"
-                  />
-                  <circle
-                    cx={coords.x}
-                    cy={coords.y}
-                    r="8"
-                    fill="#235d39"
-                    stroke="#ffffff"
-                    strokeWidth="2.5"
-                  />
-                </g>
-              )}
+            {/* Prikaži krogce za vse kraje, kjer imamo mojstre ali sosede */}
+            {Object.entries(CITY_GPS).map(([cityName, gps]) => {
+              const stats = cityStats[cityName] || { neighbors: 0, contractors: 0 };
+              const hasNeighbors = stats.neighbors > 0;
+              const hasContractors = stats.contractors > 0;
+              if (!hasNeighbors && !hasContractors) return null;
 
-              {hasNeighbors && (
-                <g>
-                  <circle
-                    cx={hasContractors ? coords.x - nRadius * 0.72 : coords.x}
-                    cy={coords.y}
-                    r={nRadius}
-                    fill="#235d39"
-                    fillOpacity="0.95"
-                    stroke="#ffffff"
-                    strokeWidth="2.5"
-                  />
+              const coords = projectToSimpleMaps(gps.lat, gps.lon);
+              const isSelected = city === cityName;
+              const nRadius = hasNeighbors ? getRadius(stats.neighbors) : 0;
+              const cRadius = hasContractors ? getRadius(stats.contractors) : 0;
+
+              return (
+                <g
+                  key={cityName}
+                  onClick={() => setCity(cityName)}
+                  className="cursor-pointer"
+                >
+                  {/* Večje nevidno polje za udoben dotik na telefonu */}
+                  <circle cx={coords.x} cy={coords.y} r="28" fill="transparent" />
+
+                  {/* Krogec za SOSEDE (#235d39) */}
+                  {hasNeighbors && (
+                    <g>
+                      <circle
+                        cx={hasContractors ? coords.x - nRadius * 0.72 : coords.x}
+                        cy={coords.y}
+                        r={nRadius}
+                        fill="#235d39"
+                        fillOpacity="0.95"
+                        stroke="#ffffff"
+                        strokeWidth={isSelected ? '3' : '2'}
+                      />
+                      <text
+                        x={hasContractors ? coords.x - nRadius * 0.72 : coords.x}
+                        y={coords.y}
+                        textAnchor="middle"
+                        dominantBaseline="central"
+                        fill="#ffffff"
+                        fontSize={nRadius > 20 ? '17' : '14'}
+                        fontWeight="bold"
+                      >
+                        {stats.neighbors}
+                      </text>
+                    </g>
+                  )}
+
+                  {/* Krogec za MOJSTRE (amber-600) */}
+                  {hasContractors && (
+                    <g>
+                      <circle
+                        cx={hasNeighbors ? coords.x + cRadius * 0.72 : coords.x}
+                        cy={coords.y}
+                        r={cRadius}
+                        fill="#d97706"
+                        fillOpacity="0.95"
+                        stroke="#ffffff"
+                        strokeWidth={isSelected ? '3' : '2'}
+                      />
+                      <text
+                        x={hasNeighbors ? coords.x + cRadius * 0.72 : coords.x}
+                        y={coords.y}
+                        textAnchor="middle"
+                        dominantBaseline="central"
+                        fill="#ffffff"
+                        fontSize={cRadius > 20 ? '17' : '14'}
+                        fontWeight="bold"
+                      >
+                        {stats.contractors}
+                      </text>
+                    </g>
+                  )}
+
+                  {/* Ime kraja pod krogci */}
                   <text
-                    x={hasContractors ? coords.x - nRadius * 0.72 : coords.x}
-                    y={coords.y}
+                    x={coords.x}
+                    y={coords.y + Math.max(nRadius, cRadius, 10) + 17}
                     textAnchor="middle"
-                    dominantBaseline="central"
-                    fill="#ffffff"
-                    fontSize={nRadius > 22 ? '18' : '15'}
-                    fontWeight="bold"
+                    fill={isSelected ? '#235d39' : '#18181b'}
+                    fontSize={isSelected ? '16' : '14'}
+                    fontWeight="700"
                   >
-                    {selectedNeighbors}
+                    {cityName}
                   </text>
                 </g>
-              )}
-
-              {hasContractors && (
-                <g>
-                  <circle
-                    cx={hasNeighbors ? coords.x + cRadius * 0.72 : coords.x}
-                    cy={coords.y}
-                    r={cRadius}
-                    fill="#d97706"
-                    fillOpacity="0.95"
-                    stroke="#ffffff"
-                    strokeWidth="2.5"
-                  />
-                  <text
-                    x={hasNeighbors ? coords.x + cRadius * 0.72 : coords.x}
-                    y={coords.y}
-                    textAnchor="middle"
-                    dominantBaseline="central"
-                    fill="#ffffff"
-                    fontSize={cRadius > 22 ? '18' : '15'}
-                    fontWeight="bold"
-                  >
-                    {selectedContractors}
-                  </text>
-                </g>
-              )}
-
-              <text
-                x={coords.x}
-                y={coords.y + Math.max(nRadius, cRadius, 12) + 20}
-                textAnchor="middle"
-                fill="#18181b"
-                fontSize="17"
-                fontWeight="700"
-              >
-                {city}
-              </text>
-            </g>
+              );
+            })}
           </svg>
         </div>
       </div>
@@ -3099,7 +3109,7 @@ export default function KdoZnaApp() {
           </div>
         )}
 
-        {/* ZAVIHEK: SEZNAM MOJSTROV (REGISTRIRANA PODJETJA + TESTNA PODJETJA) */}
+        {/* ZAVIHEK: SEZNAM MOJSTROV (REGISTRIRANA PODJETJA Z VSEMI PODATKI + TESTNA BREZ KONTAKTOV IN KONTAKTNE OSEBE) */}
         {activeTab === 'contractors_list' && currentUser && (
           <div className="space-y-4">
             <div>
@@ -3117,7 +3127,8 @@ export default function KdoZnaApp() {
                 if (cityFilter !== 'ALL' && p.city !== cityFilter) return false;
                 if (categoryFilter !== 'ALL' && !(p.skills || []).includes(categoryFilter)) return false;
                 if (!query) return true;
-                const haystack = `${p.company_name || ''} ${p.full_name} ${p.city} ${p.bio || ''} ${(p.skills || []).join(' ')}`.toLowerCase();
+                const isReg = p.is_registered !== false;
+                const haystack = `${p.company_name || ''} ${isReg ? p.full_name : ''} ${p.city} ${p.bio || ''} ${(p.skills || []).join(' ')}`.toLowerCase();
                 return haystack.includes(query);
               });
 
@@ -3177,7 +3188,7 @@ export default function KdoZnaApp() {
                               <span className="inline-flex items-center gap-1">
                                 <MapPin className="w-3.5 h-3.5 text-amber-600" /> {contractor.city}
                               </span>
-                              {contractor.company_name && (
+                              {isRegistered && contractor.company_name && contractor.full_name && (
                                 <>
                                   <span>•</span>
                                   <span>Kontaktna oseba: {contractor.full_name}</span>
@@ -3212,7 +3223,9 @@ export default function KdoZnaApp() {
                           </div>
                         )}
 
-                        <ContactInfoBar profile={contractor} label="Kontakt" />
+                        {isRegistered && (
+                          <ContactInfoBar profile={contractor} label="Kontakt" />
+                        )}
                       </div>
                     );
                   })}
@@ -3585,7 +3598,7 @@ export default function KdoZnaApp() {
                     {prof.role === 'contractor' && prof.company_name ? prof.company_name : prof.full_name}
                   </h2>
                   <p className="text-xs text-zinc-500 mt-0.5">
-                    {prof.city} {prof.role === 'contractor' ? `• Kontaktna oseba: ${prof.full_name}` : ''}
+                    {prof.city} {isRegistered && prof.role === 'contractor' && prof.full_name ? `• Kontaktna oseba: ${prof.full_name}` : ''}
                   </p>
                 </div>
                 <button onClick={() => setViewedProfileId(null)} className="text-zinc-400 hover:text-zinc-600">
@@ -3603,7 +3616,7 @@ export default function KdoZnaApp() {
                 </div>
               )}
 
-              {prof.role === 'contractor' && (
+              {isRegistered && prof.role === 'contractor' && (
                 <ContactInfoBar profile={prof} label="Kontakt" />
               )}
 
@@ -3627,10 +3640,8 @@ export default function KdoZnaApp() {
               )}
 
               {!isRegistered && prof.role === 'contractor' && (
-                <div className="p-3.5 rounded-xl bg-zinc-50 border border-zinc-200/80 text-xs text-zinc-600 space-y-2">
-                  <p>
-                    To podjetje še nima aktivnega računa na platformi <strong>kdo zna?</strong>, zato še ne prejema spletnih povpraševanj prek aplikacije. Lahko pa jih kontaktirate neposredno po telefonu ali e-pošti.
-                  </p>
+                <div className="p-3.5 rounded-xl bg-zinc-50 border border-zinc-200/80 text-xs text-zinc-600">
+                  To podjetje še nima aktivnega računa na platformi <strong>kdo zna?</strong>. Ko se registrira, bo lahko neposredno oddajalo ponudbe na vaša povpraševanja.
                 </div>
               )}
 

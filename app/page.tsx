@@ -7,7 +7,7 @@ import {
   MapPin, ShieldAlert, CheckCircle2, Star, User, LogOut,
   Clock, X, Loader2, Bell, CheckCheck, FileText,
   Settings, ChevronDown, ChevronUp, Filter, CheckCircle, AlertTriangle, Trash2, HelpCircle, AlertOctagon, ArrowLeft, ArrowRight, Check,
-  Mail, Phone, Briefcase, Search, Copy, Bookmark, Wrench
+  Mail, Phone, Briefcase, Search, Copy, Bookmark, Wrench, Zap
 } from 'lucide-react';
 
 const SLOVENIAN_CITIES = [
@@ -75,7 +75,6 @@ interface Profile {
   created_at: string;
 }
 
-// TESTNA PODJETJA (še neregistrirana v aplikacijo – brez kontaktov in kontaktne osebe)
 const TEST_COMPANIES: Profile[] = [
   {
     id: 'test-company-1',
@@ -252,9 +251,7 @@ interface NotificationItem {
 function formatPlanForClipboard(plan: AIAnalysis): string {
   const lines: string[] = [];
   lines.push(`${plan.title.toUpperCase()} (${plan.category})`);
-  if (plan.summary) {
-    lines.push(plan.summary);
-  }
+  if (plan.summary) lines.push(plan.summary);
   lines.push(`Zahtevnost: ${plan.difficulty} | Aktivno delo: ${plan.activeTime} | Skupni čas: ${plan.totalTime}`);
   lines.push('');
 
@@ -291,20 +288,17 @@ function formatPlanForClipboard(plan: AIAnalysis): string {
 }
 
 export default function KdoZnaApp() {
-  // Avtentikacija in profili
   const [currentUser, setCurrentUser] = useState<Profile | null>(null);
   const [allProfiles, setAllProfiles] = useState<Record<string, Profile>>({});
   const [allReviews, setAllReviews] = useState<Review[]>([]);
   const [loadingAuth, setLoadingAuth] = useState(true);
 
-  // Spustna menija v glavi
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [showNotifications, setShowNotifications] = useState(false);
   const [showUserMenu, setShowUserMenu] = useState(false);
   const notifDropdownRef = useRef<HTMLDivElement>(null);
   const userMenuRef = useRef<HTMLDivElement>(null);
 
-  // Navigacija in filtri
   const [activeTab, setActiveTab] = useState<TabKey>('new');
   const [cityFilter, setCityFilter] = useState<string>('ALL');
   const [categoryFilter, setCategoryFilter] = useState<string>('ALL');
@@ -313,7 +307,6 @@ export default function KdoZnaApp() {
   const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
   const [viewedProfileId, setViewedProfileId] = useState<string | null>(null);
 
-  // Registracija / Prijava polja
   const [authEmail, setAuthEmail] = useState('');
   const [authPassword, setAuthPassword] = useState('');
   const [regRole, setRegRole] = useState<'user' | 'contractor'>('user');
@@ -327,7 +320,6 @@ export default function KdoZnaApp() {
   const [authError, setAuthError] = useState('');
   const [authSubmitting, setAuthSubmitting] = useState(false);
 
-  // Vnos nove težave, zaporedna podvprašanja in AI diagnostika
   const [description, setDescription] = useState('');
   const [city, setCity] = useState('Oplotnica');
   const [analyzing, setAnalyzing] = useState(false);
@@ -337,40 +329,33 @@ export default function KdoZnaApp() {
   const [aiResult, setAiResult] = useState<AIAnalysis | null>(null);
   const [rejectionWarning, setRejectionWarning] = useState<string | null>(null);
 
-  // Shranjevanje, kopiranje in razpiranje načrtov
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [expandedPlanIds, setExpandedPlanIds] = useState<Record<string, boolean>>({});
   const [savingDiyPlan, setSavingDiyPlan] = useState(false);
   const [savedDiySuccess, setSavedDiySuccess] = useState(false);
 
-  // Izbira prejemnikov objave pri shranjenih načrtih (v zavihku Moji načrti)
   const [planPublishTargets, setPlanPublishTargets] = useState<Record<string, { neighbor: boolean; contractor: boolean }>>({});
   const [publishingPlanId, setPublishingPlanId] = useState<string | null>(null);
 
-  // Izbira prejemnikov objave pri novem projektu
   const [publishNeighbors, setPublishNeighbors] = useState(false);
   const [publishContractors, setPublishContractors] = useState(false);
   const [publishing, setPublishing] = useState(false);
 
-  // Seznam vseh oglasov iz baze
   const [requests, setRequests] = useState<RequestItem[]>([]);
   const [loadingData, setLoadingData] = useState(false);
 
-  // Oddaja ponudbe
   const [offeringRequestId, setOfferingRequestId] = useState<string | null>(null);
   const [offerPrice, setOfferPrice] = useState('');
   const [offerAvailability, setOfferAvailability] = useState('Danes popoldne ali jutri');
   const [offerMessage, setOfferMessage] = useState('');
   const [submittingOffer, setSubmittingOffer] = useState(false);
 
-  // Oddaja ocene
   const [reviewModal, setReviewModal] = useState<{ requestId: string; targetUser: Profile; isContractor: boolean } | null>(null);
   const [reviewRating, setReviewRating] = useState(5);
   const [reviewTags, setReviewTags] = useState<string[]>([]);
   const [reviewComment, setReviewComment] = useState('');
   const [submittingReview, setSubmittingReview] = useState(false);
 
-  // Urejanje lastnega profila
   const [editName, setEditName] = useState('');
   const [editCompany, setEditCompany] = useState('');
   const [editCity, setEditCity] = useState('');
@@ -462,7 +447,7 @@ export default function KdoZnaApp() {
         setCopiedId((prev) => (prev === keyId ? null : prev));
       }, 2500);
     } catch {
-      alert('Kopiranje ni uspelo. Poskusite ročno označiti besedilo.');
+      alert('Kopiranje ni uspelo.');
     }
   }
 
@@ -578,7 +563,6 @@ export default function KdoZnaApp() {
     };
   }
 
-  // Združen seznam registriranih in še neregistriranih (testnih) podjetij
   function getCombinedContractors(): Profile[] {
     const registeredContractors = Object.values(allProfiles)
       .filter((p) => p.role === 'contractor')
@@ -608,7 +592,6 @@ export default function KdoZnaApp() {
     return TEST_COMPANIES.find((tc) => tc.id === id);
   }
 
-  // Prijava / Registracija
   async function handleAuthSubmit(e: React.FormEvent) {
     e.preventDefault();
     setAuthError('');
@@ -632,10 +615,10 @@ export default function KdoZnaApp() {
         }
         if (regRole === 'contractor') {
           if (!regCompany || !regTaxId) {
-            throw new Error('Za registracijo podjetja vnesite naziv podjetja in davčno številko.');
+            throw new Error('Vnesite naziv podjetja in davčno številko.');
           }
           if (regCategories.length === 0) {
-            throw new Error('Izberite vsaj eno kategorijo storitev, ki jih opravljate.');
+            throw new Error('Izberite vsaj eno kategorijo storitev.');
           }
         }
 
@@ -655,7 +638,7 @@ export default function KdoZnaApp() {
             tax_id: regRole === 'contractor' ? regTaxId : null,
             city: regCity,
             phone: regPhone,
-            bio: regRole === 'contractor' ? `Registriran izvajalec storitev (${regCompany}).` : 'Član skupnosti kdo zna?.',
+            bio: regRole === 'contractor' ? `Izvajalec storitev (${regCompany}).` : 'Član skupnosti kdo zna?.',
             skills: regRole === 'contractor' ? regCategories : [],
             available_for_neighbor_help: regRole === 'user',
             is_verified: regRole === 'contractor',
@@ -667,7 +650,7 @@ export default function KdoZnaApp() {
           await createNotification(
             data.user.id,
             'Dobrodošli na kdo zna?!',
-            'Vaš profil je uspešno ustvarjen. Zdaj lahko objavite projekt ali pomagate drugim.',
+            'Vaš profil je ustvarjen.',
             regRole === 'contractor' ? 'contractor_feed' : 'new'
           );
 
@@ -677,7 +660,7 @@ export default function KdoZnaApp() {
         }
       }
     } catch (err: any) {
-      setAuthError(err.message || 'Napaka pri prijavi/registraciji.');
+      setAuthError(err.message || 'Napaka pri prijavi.');
     } finally {
       setAuthSubmitting(false);
     }
@@ -690,7 +673,6 @@ export default function KdoZnaApp() {
     setActiveTab('new');
   }
 
-  // 1. korak: Začetna AI analiza
   async function handleInitialAnalyze() {
     if (!description.trim()) return;
 
@@ -732,7 +714,7 @@ export default function KdoZnaApp() {
         }
         setRejectionWarning(
           data.rejectionMessage ||
-            'Platforma kdo zna? je specializirana izključno za popravila doma, opravila v okolici in pomoč mojstrov. Vnesite opis težave ali projekta.'
+            'Platforma kdo zna? je namenjena izključno popravilom in opravilom doma.'
         );
         return;
       }
@@ -757,7 +739,6 @@ export default function KdoZnaApp() {
     }
   }
 
-  // Premik na naslednje vprašanje ali zaključitev po zadnjem vprašanju
   function handleAnswerStep(answerValue?: string) {
     const updatedAnswers = { ...userAnswers };
     if (answerValue !== undefined) {
@@ -772,13 +753,12 @@ export default function KdoZnaApp() {
     }
   }
 
-  // 2. korak: Pošiljanje odgovorov na podvprašanja in priprava končnega načrta
   async function handleFollowUpSubmit(skipQuestions = false, finalAnswersMap?: Record<number, string>) {
     setAnalyzing(true);
     const answersSource = finalAnswersMap || userAnswers;
 
     const qaPairs = skipQuestions
-      ? [{ question: 'Dodatne podrobnosti', answer: 'Uporabnik nima dodatnih podatkov; pripravi tehnični načrt za standardno izvedbo.' }]
+      ? [{ question: 'Podrobnosti', answer: 'Standardna izvedba.' }]
       : followUpQuestions.map((q, idx) => ({
           question: q.question,
           answer: answersSource[idx]?.trim() || 'Ni navedeno',
@@ -793,7 +773,7 @@ export default function KdoZnaApp() {
 
       const data: AIAnalysis & { error?: string } = await res.json();
       if (!res.ok) {
-        alert(data.error || 'Napaka pri končni AI analizi.');
+        alert(data.error || 'Napaka pri AI analizi.');
         return;
       }
 
@@ -815,7 +795,6 @@ export default function KdoZnaApp() {
     }
   }
 
-  // Zasebno shranjevanje analize med "Moji načrti"
   async function handleSavePrivateDiyPlan() {
     if (!currentUser) {
       setShowAuthModal(true);
@@ -847,13 +826,12 @@ export default function KdoZnaApp() {
       setSavedDiySuccess(true);
       await fetchAllData();
     } catch (err: any) {
-      alert('Napaka pri shranjevanju načrta: ' + err.message);
+      alert('Napaka pri shranjevanju: ' + err.message);
     } finally {
       setSavingDiyPlan(false);
     }
   }
 
-  // Objava projekta sosedom/mojstrom
   async function handlePublishSelected() {
     if (!currentUser) {
       setShowAuthModal(true);
@@ -865,7 +843,7 @@ export default function KdoZnaApp() {
     const effectiveContractors = publishContractors;
 
     if (!effectiveNeighbors && !effectiveContractors) {
-      alert('Izberite vsaj eno možnost objave (Sosedje ali Mojstri).');
+      alert('Izberite Sosede ali Mojstre.');
       return;
     }
 
@@ -906,14 +884,14 @@ export default function KdoZnaApp() {
           await createNotification(
             prof.id,
             `Nova sosedska prošnja (${city})`,
-            `${currentUser.full_name} potrebuje pomoč: ${aiResult.title}`,
+            `${currentUser.full_name}: ${aiResult.title}`,
             'neighbor_feed'
           );
         } else if ((level === 'contractor' || level === 'both') && prof.role === 'contractor') {
           await createNotification(
             prof.id,
             `Novo povpraševanje (${city})`,
-            `Stranka išče izvajalca za: ${aiResult.title}`,
+            aiResult.title,
             'contractor_feed'
           );
         }
@@ -931,23 +909,19 @@ export default function KdoZnaApp() {
       await fetchNotifications(currentUser.id);
       setActiveTab('my_projects');
     } catch (err: any) {
-      alert('Napaka pri objavi projekta: ' + err.message);
+      alert('Napaka pri objavi: ' + err.message);
     } finally {
       setPublishing(false);
     }
   }
 
-  // Pretvorba zasebnega načrta (iz "Moji načrti") v objavljen projekt (sosedom, mojstrom ali obema)
   async function handlePublishSavedPlan(req: RequestItem) {
     if (!currentUser) return;
     const selection = planPublishTargets[req.id] || { neighbor: false, contractor: false };
     const effectiveNeighbor = req.risk_level === 'high' ? false : selection.neighbor;
     const effectiveContractor = selection.contractor;
 
-    if (!effectiveNeighbor && !effectiveContractor) {
-      alert('Označite vsaj eno možnost (Sosedom ali Mojstrom).');
-      return;
-    }
+    if (!effectiveNeighbor && !effectiveContractor) return;
 
     const level: 'neighbor' | 'contractor' | 'both' =
       effectiveNeighbor && effectiveContractor
@@ -974,14 +948,14 @@ export default function KdoZnaApp() {
           await createNotification(
             prof.id,
             `Nova sosedska prošnja (${req.city})`,
-            `${currentUser.full_name} potrebuje pomoč: ${req.title}`,
+            `${currentUser.full_name}: ${req.title}`,
             'neighbor_feed'
           );
         } else if ((level === 'contractor' || level === 'both') && prof.role === 'contractor') {
           await createNotification(
             prof.id,
             `Novo povpraševanje (${req.city})`,
-            `Stranka išče izvajalca za: ${req.title}`,
+            req.title,
             'contractor_feed'
           );
         }
@@ -990,17 +964,14 @@ export default function KdoZnaApp() {
       await fetchAllData();
       setActiveTab('my_projects');
     } catch (err: any) {
-      alert('Napaka pri objavi načrta: ' + err.message);
+      alert('Napaka pri objavi: ' + err.message);
     } finally {
       setPublishingPlanId(null);
     }
   }
 
-  // Brisanje projekta ali načrta
   async function handleDeleteRequest(reqId: string) {
-    if (!confirm('Ali ste prepričani, da želite trajno izbrisati ta vnos?')) {
-      return;
-    }
+    if (!confirm('Trajno izbrišem ta vnos?')) return;
     try {
       const { error } = await supabase
         .from('requests')
@@ -1014,7 +985,6 @@ export default function KdoZnaApp() {
     }
   }
 
-  // Oddaja ponudbe
   async function handleSubmitOffer(req: RequestItem) {
     if (!currentUser) return;
     setSubmittingOffer(true);
@@ -1037,8 +1007,8 @@ export default function KdoZnaApp() {
       const senderName = isContractor && currentUser.company_name ? currentUser.company_name : currentUser.full_name;
       await createNotification(
         req.user_id,
-        isContractor ? `Nova ponudba mojstra (${offerPrice} €)` : 'Sosed ponuja brezplačno pomoč!',
-        `${senderName} se je odzval na projekt "${req.title}".`,
+        isContractor ? `Nova ponudba (${offerPrice} €)` : 'Sosed ponuja pomoč!',
+        `${senderName} • ${req.title}`,
         'my_projects'
       );
 
@@ -1053,11 +1023,8 @@ export default function KdoZnaApp() {
     }
   }
 
-  // Brisanje / umik oddane ponudbe
   async function handleDeleteOffer(offerId: string) {
-    if (!confirm('Ali želite umakniti in izbrisati svojo oddano ponudbo?')) {
-      return;
-    }
+    if (!confirm('Umaknem oddano ponudbo?')) return;
     try {
       const { error } = await supabase
         .from('offers')
@@ -1067,11 +1034,10 @@ export default function KdoZnaApp() {
       if (error) throw error;
       await fetchAllData();
     } catch (err: any) {
-      alert('Napaka pri brisanju ponudbe: ' + err.message);
+      alert('Napaka pri umiku ponudbe: ' + err.message);
     }
   }
 
-  // Izbira ponudnika
   async function handleSelectOffer(req: RequestItem, offer: Offer) {
     try {
       await supabase
@@ -1092,8 +1058,8 @@ export default function KdoZnaApp() {
 
       await createNotification(
         offer.provider_id,
-        '🎉 Naročnik vas je izbral!',
-        `Izbrani ste bili za projekt "${req.title}".`,
+        'Izbrani ste bili!',
+        req.title,
         'my_offers'
       );
 
@@ -1103,7 +1069,6 @@ export default function KdoZnaApp() {
     }
   }
 
-  // Zaključek projekta s strani naročnika
   async function handleCompleteProject(req: RequestItem, acceptedOffer?: Offer) {
     try {
       const { error } = await supabase
@@ -1116,19 +1081,18 @@ export default function KdoZnaApp() {
       if (acceptedOffer) {
         await createNotification(
           acceptedOffer.provider_id,
-          'Projekt zaključen – oddajte oceno',
-          `Naročnik je označil delo "${req.title}" kot zaključeno. Zdaj lahko ocenite sodelovanje.`,
+          'Projekt zaključen',
+          `Oddajte oceno za: ${req.title}`,
           'my_offers'
         );
       }
 
       await fetchAllData();
     } catch (err: any) {
-      alert('Napaka pri zaključevanju projekta: ' + err.message);
+      alert('Napaka pri zaključku projekta: ' + err.message);
     }
   }
 
-  // Oddaja ocene
   async function handleSubmitReview(e: React.FormEvent) {
     e.preventDefault();
     if (!currentUser || !reviewModal) return;
@@ -1150,8 +1114,8 @@ export default function KdoZnaApp() {
       const reviewerName = currentUser.company_name || currentUser.full_name;
       await createNotification(
         reviewModal.targetUser.id,
-        `Prejeli ste novo oceno (${reviewRating} ★)`,
-        `${reviewerName} je ocenil vaše sodelovanje: "${reviewComment}"`,
+        `Nova ocena (${reviewRating} ★)`,
+        `${reviewerName}: "${reviewComment}"`,
         'profile'
       );
 
@@ -1167,12 +1131,11 @@ export default function KdoZnaApp() {
     }
   }
 
-  // Shranjevanje profila
   async function handleSaveProfile(e: React.FormEvent) {
     e.preventDefault();
     if (!currentUser) return;
     if (currentUser.role === 'contractor' && editCategories.length === 0) {
-      alert('Izberite vsaj eno kategorijo storitev, ki jih opravljate.');
+      alert('Izberite vsaj eno kategorijo storitev.');
       return;
     }
 
@@ -1204,62 +1167,54 @@ export default function KdoZnaApp() {
       if (error) throw error;
       await checkUser();
       await fetchAllData();
-      alert('Profil je bil uspešno posodobljen!');
+      alert('Shranjeno.');
     } catch (err: any) {
-      alert('Napaka pri shranjevanju profila: ' + err.message);
+      alert('Napaka: ' + err.message);
     } finally {
       setSavingProfile(false);
     }
   }
 
-  // KOMPONENTA ZA PRIKAZ TEHNIČNEGA NAČRTA
+  // KOMPAKTEN PRIKAZ TEHNIČNEGA NAČRTA
   function AIPlanDetails({ plan, copyKey }: { plan: AIAnalysis; copyKey?: string }) {
     const isCopied = copyKey ? copiedId === copyKey : false;
 
     return (
       <div className="space-y-4 text-sm">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="grid grid-cols-3 gap-2 flex-1 min-w-[240px]">
-            <div className="p-2.5 rounded-xl bg-zinc-50 border border-zinc-100">
-              <div className="text-[10px] text-zinc-500">Zahtevnost</div>
-              <div className="text-xs sm:text-sm font-bold text-zinc-900 mt-0.5">{plan.difficulty}</div>
-            </div>
-            <div className="p-2.5 rounded-xl bg-zinc-50 border border-zinc-100">
-              <div className="text-[10px] text-zinc-500">Aktivno delo</div>
-              <div className="text-xs sm:text-sm font-bold text-zinc-900 mt-0.5">{plan.activeTime}</div>
-            </div>
-            <div className="p-2.5 rounded-xl bg-zinc-50 border border-zinc-100">
-              <div className="text-[10px] text-zinc-500">Skupni čas</div>
-              <div className="text-xs sm:text-sm font-bold text-zinc-900 mt-0.5">{plan.totalTime}</div>
-            </div>
+        {/* ENA TANKA INFORMACIJSKA VRSTICA ZA ZAHTEVNOST IN ČAS */}
+        <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl bg-zinc-50 border border-zinc-100 text-xs text-zinc-700">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 font-medium">
+            <span className="inline-flex items-center gap-1.5">
+              <Zap className="w-3.5 h-3.5 text-[#235d39]" /> {plan.difficulty}
+            </span>
+            <span className="text-zinc-300">•</span>
+            <span className="inline-flex items-center gap-1.5">
+              <Wrench className="w-3.5 h-3.5 text-zinc-400" /> {plan.activeTime} dela
+            </span>
+            <span className="text-zinc-300">•</span>
+            <span className="inline-flex items-center gap-1.5">
+              <Clock className="w-3.5 h-3.5 text-zinc-400" /> {plan.totalTime} skupaj
+            </span>
           </div>
 
           {copyKey && (
             <button
               type="button"
               onClick={() => handleCopyPlan(plan, copyKey)}
-              className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-medium border transition shrink-0 ${
+              className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-medium border transition ${
                 isCopied
                   ? 'bg-[#235d39] text-white border-[#235d39]'
-                  : 'bg-white text-zinc-800 border-zinc-200 hover:border-[#235d39]/60'
+                  : 'bg-white text-zinc-700 border-zinc-200 hover:border-[#235d39]/60'
               }`}
             >
-              {isCopied ? (
-                <>
-                  <Check className="w-3.5 h-3.5" /> Kopirano
-                </>
-              ) : (
-                <>
-                  <Copy className="w-3.5 h-3.5 text-[#235d39]" /> Kopiraj načrt
-                </>
-              )}
+              {isCopied ? <><Check className="w-3.5 h-3.5" /> Kopirano</> : <><Copy className="w-3.5 h-3.5 text-[#235d39]" /> Kopiraj</>}
             </button>
           )}
         </div>
 
         {(plan.riskLevel === 'high' || plan.riskLevel === 'medium') && (
           <div
-            className={`p-3.5 rounded-xl border space-y-1.5 text-xs ${
+            className={`p-3.5 rounded-xl border space-y-1 text-xs ${
               plan.riskLevel === 'high'
                 ? 'bg-red-50 border-red-200 text-red-950'
                 : 'bg-amber-50 border-amber-200 text-amber-950'
@@ -1271,15 +1226,11 @@ export default function KdoZnaApp() {
                   plan.riskLevel === 'high' ? 'text-red-600' : 'text-amber-600'
                 }`}
               />
-              <span>
-                {plan.riskLevel === 'high'
-                  ? 'STROGO VARNOSTNO OPOZORILO'
-                  : 'VARNOSTNI UKREPI PRED ZAČETKOM'}
-              </span>
+              <span>{plan.riskLevel === 'high' ? 'Varnostno opozorilo' : 'Previdnost pred začetkom'}</span>
             </div>
             {plan.riskReason && <p className="leading-relaxed">{plan.riskReason}</p>}
             {plan.safetyChecklist && plan.safetyChecklist.length > 0 && (
-              <ul className="list-disc list-inside space-y-1 pt-0.5 font-medium">
+              <ul className="list-disc list-inside space-y-0.5 pt-0.5 font-medium">
                 {plan.safetyChecklist.map((item, idx) => (
                   <li key={idx}>{item}</li>
                 ))}
@@ -1289,23 +1240,23 @@ export default function KdoZnaApp() {
         )}
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div className="bg-zinc-50 p-3.5 rounded-xl border border-zinc-100">
-            <div className="font-bold text-zinc-900 text-xs sm:text-sm mb-2">Potrebno orodje:</div>
+          <div className="bg-zinc-50/80 p-3.5 rounded-xl border border-zinc-100">
+            <div className="font-semibold text-zinc-900 text-xs mb-1.5">Orodje</div>
             <ul className="list-disc list-inside text-zinc-700 space-y-1 text-xs">
               {(plan.tools || []).map((t, i) => <li key={i}>{t}</li>)}
             </ul>
           </div>
-          <div className="bg-zinc-50 p-3.5 rounded-xl border border-zinc-100">
-            <div className="font-bold text-zinc-900 text-xs sm:text-sm mb-2">Potreben material:</div>
+          <div className="bg-zinc-50/80 p-3.5 rounded-xl border border-zinc-100">
+            <div className="font-semibold text-zinc-900 text-xs mb-1.5">Material</div>
             <ul className="list-disc list-inside text-zinc-700 space-y-1 text-xs">
               {(plan.materials || []).map((m, i) => <li key={i}>{m}</li>)}
             </ul>
           </div>
         </div>
 
-        <div>
-          <div className="font-bold text-zinc-900 text-xs sm:text-sm mb-2">
-            {plan.riskLevel === 'high' ? 'Kaj narediti do prihoda mojstra:' : 'Navodila za izvedbo (korak za korakom):'}
+        <div className="space-y-1.5">
+          <div className="font-semibold text-zinc-900 text-xs">
+            {plan.riskLevel === 'high' ? 'Do prihoda mojstra' : 'Koraki izvedbe'}
           </div>
           <ol className="list-decimal list-inside space-y-2 text-zinc-700 text-xs sm:text-sm leading-relaxed">
             {(plan.steps || []).map((s, i) => <li key={i}>{s}</li>)}
@@ -1313,12 +1264,12 @@ export default function KdoZnaApp() {
         </div>
 
         {plan.commonMistakes && plan.commonMistakes.length > 0 && (
-          <div className="p-3.5 rounded-xl bg-amber-50/70 border border-amber-200/80 space-y-1.5">
-            <div className="flex items-center gap-2 font-bold text-amber-950 text-xs">
-              <AlertOctagon className="w-4 h-4 text-amber-600 shrink-0" />
-              <span>Na kaj paziti (pogoste napake):</span>
+          <div className="p-3 rounded-xl bg-amber-50/60 border border-amber-200/70 space-y-1">
+            <div className="flex items-center gap-1.5 font-semibold text-amber-950 text-xs">
+              <AlertOctagon className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+              <span>Na kaj paziti</span>
             </div>
-            <ul className="list-disc list-inside text-xs text-amber-900 space-y-1">
+            <ul className="list-disc list-inside text-xs text-amber-900 space-y-0.5">
               {plan.commonMistakes.map((mistake, idx) => (
                 <li key={idx}>{mistake}</li>
               ))}
@@ -1330,7 +1281,7 @@ export default function KdoZnaApp() {
   }
 
   function UserBadge({ profile }: { profile?: Profile }) {
-    if (!profile) return <span className="text-zinc-500">Neznan uporabnik</span>;
+    if (!profile) return <span className="text-zinc-500">Neznan</span>;
     const stats = getUserRatingStats(profile.id);
     const displayName = profile.role === 'contractor' && profile.company_name ? profile.company_name : profile.full_name;
 
@@ -1352,15 +1303,14 @@ export default function KdoZnaApp() {
     );
   }
 
-  function ContactInfoBar({ profile, label }: { profile?: Profile; label?: string }) {
+  function ContactInfoBar({ profile }: { profile?: Profile }) {
     if (!profile || (!profile.email && !profile.phone)) return null;
     return (
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-zinc-700 bg-white px-3 py-2 rounded-lg border border-zinc-200/80">
-        {label && <span className="font-semibold text-zinc-900">{label}:</span>}
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-zinc-700 bg-white px-3 py-2 rounded-xl border border-zinc-200/80">
         {profile.email && (
           <a
             href={`mailto:${profile.email}`}
-            className="inline-flex items-center gap-1 text-[#235d39] hover:underline font-medium"
+            className="inline-flex items-center gap-1.5 text-[#235d39] hover:underline font-medium"
           >
             <Mail className="w-3.5 h-3.5 shrink-0" />
             {profile.email}
@@ -1369,7 +1319,7 @@ export default function KdoZnaApp() {
         {profile.phone && (
           <a
             href={`tel:${profile.phone.replace(/\s+/g, '')}`}
-            className="inline-flex items-center gap-1 text-[#235d39] hover:underline font-medium"
+            className="inline-flex items-center gap-1.5 text-[#235d39] hover:underline font-medium"
           >
             <Phone className="w-3.5 h-3.5 shrink-0" />
             {profile.phone}
@@ -1384,15 +1334,14 @@ export default function KdoZnaApp() {
       <div className="bg-white rounded-2xl border border-zinc-200 p-3 space-y-2.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-2 text-sm text-zinc-600 flex-1 min-w-[200px]">
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1.5">
               <Filter className="w-4 h-4 text-zinc-400" />
-              <span className="font-medium">Kraj:</span>
               <select
                 value={cityFilter}
                 onChange={(e) => setCityFilter(e.target.value)}
-                className="px-2.5 py-1.5 rounded-xl border border-zinc-200 text-sm font-medium text-zinc-900 bg-zinc-50 focus:ring-0"
+                className="px-2.5 py-1.5 rounded-xl border border-zinc-200 text-xs sm:text-sm font-medium text-zinc-900 bg-zinc-50 focus:ring-0"
               >
-                <option value="ALL">Vsi kraji po Sloveniji</option>
+                <option value="ALL">Vsi kraji</option>
                 {SLOVENIAN_CITIES.map((c) => (
                   <option key={c} value={c}>{c}</option>
                 ))}
@@ -1403,9 +1352,9 @@ export default function KdoZnaApp() {
               <select
                 value={categoryFilter}
                 onChange={(e) => setCategoryFilter(e.target.value)}
-                className="px-2.5 py-1.5 rounded-xl border border-zinc-200 text-sm font-medium text-zinc-900 bg-zinc-50 focus:ring-0"
+                className="px-2.5 py-1.5 rounded-xl border border-zinc-200 text-xs sm:text-sm font-medium text-zinc-900 bg-zinc-50 focus:ring-0"
               >
-                <option value="ALL">Vse kategorije del</option>
+                <option value="ALL">Vse kategorije</option>
                 {SERVICE_CATEGORIES.map((cat) => (
                   <option key={cat} value={cat}>{cat}</option>
                 ))}
@@ -1414,25 +1363,13 @@ export default function KdoZnaApp() {
           </div>
 
           {currentUser && (
-            <div className="flex items-center gap-1.5">
-              {cityFilter !== currentUser.city ? (
-                <button
-                  type="button"
-                  onClick={() => setCityFilter(currentUser.city)}
-                  className="text-xs font-medium px-2.5 py-1.5 rounded-lg bg-[#235d39]/10 text-[#235d39] hover:bg-[#235d39]/20 transition"
-                >
-                  Samo moj kraj ({currentUser.city})
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => setCityFilter('ALL')}
-                  className="text-xs font-medium px-2.5 py-1.5 rounded-lg bg-zinc-100 text-zinc-600 hover:bg-zinc-200 transition"
-                >
-                  Prikaži vse kraje
-                </button>
-              )}
-            </div>
+            <button
+              type="button"
+              onClick={() => setCityFilter(cityFilter !== currentUser.city ? currentUser.city : 'ALL')}
+              className="text-xs font-medium px-2.5 py-1.5 rounded-xl bg-zinc-100 text-zinc-700 hover:bg-zinc-200 transition"
+            >
+              {cityFilter !== currentUser.city ? currentUser.city : 'Vsi kraji'}
+            </button>
           )}
         </div>
 
@@ -1443,7 +1380,7 @@ export default function KdoZnaApp() {
               type="text"
               value={directorySearch}
               onChange={(e) => setDirectorySearch(e.target.value)}
-              placeholder="Išči po nazivu podjetja, imenu, kategoriji ali opisu..."
+              placeholder="Išči..."
               className="w-full pl-8 pr-3 py-2 rounded-xl border border-zinc-200 text-xs sm:text-sm bg-zinc-50 focus:bg-white focus:border-[#235d39] focus:outline-none"
             />
           </div>
@@ -1452,11 +1389,10 @@ export default function KdoZnaApp() {
     );
   }
 
-  // KOMPONENTA: ZEMLJEVID SLOVENIJE (PRIKAŽE KROGCE ZA VSE KRAJE S SOSEDI ALI MOJSTRI, VKLJUČNO S TESTNIMI PODJETJI)
+  // MINIMALISTIČEN ZEMLJEVID SLOVENIJE (VSI KRAJI Z MOJSTRI ALI SOSEDI, BREZ ODVEČNE LEGENDE)
   function SloveniaCommunityMap() {
     const profilesList = Object.values(allProfiles);
     const allContractorsList = getCombinedContractors();
-
     const totalNeighbors = profilesList.filter((p) => p.role === 'user' && p.available_for_neighbor_help).length;
     const totalContractors = allContractorsList.length;
 
@@ -1478,51 +1414,21 @@ export default function KdoZnaApp() {
     });
 
     const getRadius = (count: number) => Math.min(34, 15 + Math.sqrt(count) * 6.5);
-    const selectedStats = cityStats[city] || { neighbors: 0, contractors: 0 };
 
     return (
-      <div className="bg-white rounded-2xl border border-zinc-200 p-4 sm:p-5 space-y-4 shadow-xs">
-        <div className="text-center">
-          <h2 className="text-base sm:text-lg font-bold text-zinc-900 leading-snug">
-            Poiščite pomoč{' '}
-            <span className="text-[#235d39] underline decoration-[#235d39]/30 underline-offset-4">
-              {totalNeighbors} {totalNeighbors === 1 ? 'soseda' : 'sosedov'}
-            </span>{' '}
-            ali{' '}
-            <span className="text-amber-600 underline decoration-amber-600/30 underline-offset-4">
-              {totalContractors} {totalContractors === 1 ? 'mojstra' : 'mojstrov'}
-            </span>{' '}
-            za vaš naslednji projekt.
-          </h2>
-        </div>
+      <div className="bg-white rounded-2xl border border-zinc-200 p-4 sm:p-5 space-y-3 shadow-xs">
+        <p className="text-center text-sm sm:text-base font-semibold text-zinc-800">
+          Poiščite pomoč{' '}
+          <span className="text-[#235d39]">{totalNeighbors} sosedov</span> ali{' '}
+          <span className="text-amber-600">{totalContractors} mojstrov</span> za vaš naslednji projekt.
+        </p>
 
-        <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-xl bg-zinc-50 border border-zinc-100 text-xs">
-          <div className="flex items-center gap-3 sm:gap-4">
-            <span className="inline-flex items-center gap-1.5 font-medium text-zinc-700">
-              <span className="w-3 h-3 rounded-full bg-[#235d39] inline-block" />
-              Sosedje
-            </span>
-            <span className="inline-flex items-center gap-1.5 font-medium text-zinc-700">
-              <span className="w-3 h-3 rounded-full bg-amber-600 inline-block" />
-              Mojstri
-            </span>
-          </div>
-
-          <div className="text-zinc-700 font-medium">
-            <span>
-              <strong>{city}:</strong>{' '}
-              <span className="text-[#235d39]">{selectedStats.neighbors} sosedov</span>,{' '}
-              <span className="text-amber-600">{selectedStats.contractors} mojstrov</span>
-            </span>
-          </div>
-        </div>
-
-        <div className="relative w-full overflow-hidden rounded-xl bg-gradient-to-b from-zinc-50/70 to-zinc-100/50 border border-zinc-100">
+        <div className="relative w-full overflow-hidden rounded-xl bg-zinc-50/60">
           <svg
             viewBox="0 0 1000 660"
-            className="w-full h-auto max-h-[380px] select-none touch-manipulation"
+            className="w-full h-auto max-h-[360px] select-none touch-manipulation"
             role="img"
-            aria-label="Zemljevid Slovenije s številom sosedov in mojstrov"
+            aria-label="Zemljevid Slovenije"
           >
             <image
               href="/slovenia.svg"
@@ -1530,10 +1436,9 @@ export default function KdoZnaApp() {
               y="0"
               width="1000"
               height="660"
-              opacity="0.32"
+              opacity="0.30"
             />
 
-            {/* Prikaži krogce za vse kraje, kjer imamo mojstre ali sosede */}
             {Object.entries(CITY_GPS).map(([cityName, gps]) => {
               const stats = cityStats[cityName] || { neighbors: 0, contractors: 0 };
               const hasNeighbors = stats.neighbors > 0;
@@ -1551,10 +1456,8 @@ export default function KdoZnaApp() {
                   onClick={() => setCity(cityName)}
                   className="cursor-pointer"
                 >
-                  {/* Večje nevidno polje za udoben dotik na telefonu */}
                   <circle cx={coords.x} cy={coords.y} r="28" fill="transparent" />
 
-                  {/* Krogec za SOSEDE (#235d39) */}
                   {hasNeighbors && (
                     <g>
                       <circle
@@ -1580,7 +1483,6 @@ export default function KdoZnaApp() {
                     </g>
                   )}
 
-                  {/* Krogec za MOJSTRE (amber-600) */}
                   {hasContractors && (
                     <g>
                       <circle
@@ -1606,13 +1508,12 @@ export default function KdoZnaApp() {
                     </g>
                   )}
 
-                  {/* Ime kraja pod krogci */}
                   <text
                     x={coords.x}
                     y={coords.y + Math.max(nRadius, cRadius, 10) + 17}
                     textAnchor="middle"
-                    fill={isSelected ? '#235d39' : '#18181b'}
-                    fontSize={isSelected ? '16' : '14'}
+                    fill={isSelected ? '#235d39' : '#27272a'}
+                    fontSize={isSelected ? '15.5' : '13.5'}
                     fontWeight="700"
                   >
                     {cityName}
@@ -1653,8 +1554,8 @@ export default function KdoZnaApp() {
 
   if (loadingAuth) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-zinc-50 text-zinc-500">
-        <Loader2 className="w-6 h-6 animate-spin mr-2 text-[#235d39]" /> Nalaganje kdo zna?...
+      <div className="min-h-screen flex items-center justify-center bg-zinc-50 text-zinc-400">
+        <Loader2 className="w-5 h-5 animate-spin text-[#235d39]" />
       </div>
     );
   }
@@ -1662,7 +1563,7 @@ export default function KdoZnaApp() {
   return (
     <div className="min-h-screen bg-zinc-50 text-zinc-900 font-sans">
       {/* ZGORNJA NAVIGACIJA */}
-      <header className="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-zinc-200">
+      <header className="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-zinc-200/80">
         <div className="max-w-3xl mx-auto px-4 h-16 flex items-center justify-between">
           <button
             onClick={() => selectTab(currentUser?.role === 'contractor' ? 'contractor_feed' : 'new')}
@@ -1682,7 +1583,7 @@ export default function KdoZnaApp() {
                 onClick={() => { setAuthMode('login'); setShowAuthModal(true); }}
                 className="px-4 py-2 rounded-xl bg-[#235d39] text-white font-medium hover:bg-[#1b482c] transition"
               >
-                Prijava / Registracija
+                Prijava
               </button>
             ) : (
               <>
@@ -1699,7 +1600,7 @@ export default function KdoZnaApp() {
                   </button>
                 )}
 
-                {/* OBVESTILA (ZVONČEK) */}
+                {/* OBVESTILA */}
                 <div className="relative" ref={notifDropdownRef}>
                   <button
                     onClick={() => {
@@ -1724,22 +1625,22 @@ export default function KdoZnaApp() {
 
                   {showNotifications && (
                     <div className="absolute right-0 mt-2 w-80 sm:w-96 bg-white rounded-2xl border border-zinc-200 shadow-xl z-50 overflow-hidden">
-                      <div className="px-4 py-3 border-b border-zinc-100 flex items-center justify-between bg-zinc-50/70">
-                        <span className="font-bold text-sm">Obvestila ({unreadCount} novih)</span>
+                      <div className="px-4 py-3 border-b border-zinc-100 flex items-center justify-between">
+                        <span className="font-bold text-sm">Obvestila</span>
                         {unreadCount > 0 && (
                           <button
                             onClick={handleMarkAllRead}
                             className="inline-flex items-center gap-1 text-xs font-medium text-[#235d39] hover:text-[#1b482c]"
                           >
-                            <CheckCheck className="w-3.5 h-3.5" /> Označi prebrano
+                            <CheckCheck className="w-3.5 h-3.5" /> Prebrano
                           </button>
                         )}
                       </div>
 
                       <div className="max-h-80 overflow-y-auto divide-y divide-zinc-100">
                         {notifications.length === 0 ? (
-                          <div className="p-6 text-center text-xs text-zinc-500">
-                            Trenutno nimate nobenih obvestil.
+                          <div className="p-6 text-center text-xs text-zinc-400">
+                            Ni novih obvestil.
                           </div>
                         ) : (
                           notifications.map((notif) => (
@@ -1759,17 +1660,9 @@ export default function KdoZnaApp() {
                                 <div className="text-xs font-bold text-zinc-900 truncate">
                                   {notif.title}
                                 </div>
-                                <p className="text-xs text-zinc-600 mt-0.5 line-clamp-2">
+                                <p className="text-xs text-zinc-500 mt-0.5 line-clamp-2">
                                   {notif.message}
                                 </p>
-                                <span className="text-[10px] text-zinc-400 mt-1 block">
-                                  {new Date(notif.created_at).toLocaleString('sl-SI', {
-                                    day: '2-digit',
-                                    month: '2-digit',
-                                    hour: '2-digit',
-                                    minute: '2-digit',
-                                  })}
-                                </span>
                               </div>
                             </button>
                           ))
@@ -1789,19 +1682,19 @@ export default function KdoZnaApp() {
                     className={`inline-flex items-center gap-1 p-2 rounded-xl transition ${
                       showUserMenu ? 'bg-zinc-200 text-zinc-900' : 'text-zinc-700 hover:bg-zinc-100'
                     }`}
-                    title="Uporabniški meni"
+                    title="Meni"
                   >
                     <User className="w-4 h-4" />
                     <ChevronDown className="w-3.5 h-3.5 text-zinc-400" />
                   </button>
 
                   {showUserMenu && (
-                    <div className="absolute right-0 mt-2 w-64 bg-white rounded-2xl border border-zinc-200 shadow-xl z-50 overflow-hidden py-1.5">
+                    <div className="absolute right-0 mt-2 w-60 bg-white rounded-2xl border border-zinc-200 shadow-xl z-50 overflow-hidden py-1.5">
                       <div className="px-4 py-2.5 border-b border-zinc-100">
                         <div className="text-xs font-bold text-zinc-900 truncate">
                           {currentUser.company_name || currentUser.full_name}
                         </div>
-                        <div className="text-[11px] text-zinc-500 truncate">{currentUser.city}</div>
+                        <div className="text-[11px] text-zinc-400 truncate">{currentUser.city}</div>
                       </div>
 
                       {currentUser.role === 'user' ? (
@@ -1815,9 +1708,7 @@ export default function KdoZnaApp() {
                             <span className="flex items-center gap-2">
                               <FileText className="w-4 h-4 text-zinc-400" /> Moji projekti
                             </span>
-                            <span className="text-xs bg-zinc-100 px-2 py-0.5 rounded-full text-zinc-600">
-                              {myPublishedProjects.length}
-                            </span>
+                            <span className="text-xs text-zinc-400">{myPublishedProjects.length}</span>
                           </button>
 
                           <button
@@ -1829,9 +1720,7 @@ export default function KdoZnaApp() {
                             <span className="flex items-center gap-2">
                               <Bookmark className="w-4 h-4 text-zinc-400" /> Moji načrti
                             </span>
-                            <span className="text-xs bg-zinc-100 px-2 py-0.5 rounded-full text-zinc-600">
-                              {myPrivatePlans.length}
-                            </span>
+                            <span className="text-xs text-zinc-400">{myPrivatePlans.length}</span>
                           </button>
 
                           <button
@@ -1843,9 +1732,7 @@ export default function KdoZnaApp() {
                             <span className="flex items-center gap-2">
                               <Briefcase className="w-4 h-4 text-zinc-400" /> Moje ponudbe
                             </span>
-                            <span className="text-xs bg-zinc-100 px-2 py-0.5 rounded-full text-zinc-600">
-                              {myOffersCount}
-                            </span>
+                            <span className="text-xs text-zinc-400">{myOffersCount}</span>
                           </button>
 
                           <button
@@ -1877,9 +1764,7 @@ export default function KdoZnaApp() {
                             <span className="flex items-center gap-2">
                               <Briefcase className="w-4 h-4 text-zinc-400" /> Moje ponudbe
                             </span>
-                            <span className="text-xs bg-zinc-100 px-2 py-0.5 rounded-full text-zinc-600">
-                              {myOffersCount}
-                            </span>
+                            <span className="text-xs text-zinc-400">{myOffersCount}</span>
                           </button>
                         </>
                       )}
@@ -1925,20 +1810,17 @@ export default function KdoZnaApp() {
       <main className="max-w-3xl mx-auto px-4 py-6">
         {/* 1. ZAVIHEK: NOV PROJEKT */}
         {activeTab === 'new' && currentUser?.role !== 'contractor' && (
-          <div className="space-y-6">
-            <div>
-              <h1 className="text-2xl font-bold tracking-tight">Kaj je treba popraviti ali urediti?</h1>
-              <p className="text-sm text-zinc-500 mt-1">
-                Opišite težavo ali projekt. AI vas bo vprašal še za nekaj mer, nato pa pripravil navodila, popis materiala in možnost shranjevanja ali objave sosedom in mojstrom.
-              </p>
-            </div>
+          <div className="space-y-5">
+            <h1 className="text-xl sm:text-2xl font-bold tracking-tight">
+              Kaj je treba popraviti ali urediti?
+            </h1>
 
-            <div className="bg-white rounded-2xl border border-zinc-200 p-4 sm:p-5 shadow-sm space-y-4">
+            <div className="bg-white rounded-2xl border border-zinc-200 p-4 sm:p-5 shadow-xs space-y-4">
               <textarea
                 rows={3}
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
-                placeholder="Npr.: Pod kuhinjskim koritom kaplja PVC sifon, ali pa: Rad bi pobelil dnevno sobo..."
+                placeholder="Npr.: Pod kuhinjskim koritom kaplja sifon, ali pa: Rad bi pobelil dnevno sobo..."
                 className="w-full resize-none border-0 focus:ring-0 text-base placeholder:text-zinc-400 p-0"
               />
 
@@ -1962,7 +1844,7 @@ export default function KdoZnaApp() {
                   className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#235d39] text-white text-sm font-medium hover:bg-[#1b482c] disabled:opacity-40 transition"
                 >
                   {analyzing && followUpQuestions.length === 0 ? (
-                    <><Loader2 className="w-4 h-4 animate-spin" /> AI analizira...</>
+                    <><Loader2 className="w-4 h-4 animate-spin" /> Analiziram...</>
                   ) : (
                     <><Sparkles className="w-4 h-4 text-emerald-200" /> Analiziraj z AI</>
                   )}
@@ -1977,10 +1859,7 @@ export default function KdoZnaApp() {
             {rejectionWarning && (
               <div className="p-4 rounded-2xl bg-red-50 border border-red-200 flex items-start gap-3 text-sm text-red-900">
                 <AlertTriangle className="w-5 h-5 text-red-600 shrink-0 mt-0.5" />
-                <div>
-                  <div className="font-bold">Vnos ni povezan s popravili ali opravili doma</div>
-                  <p className="mt-1 text-red-800">{rejectionWarning}</p>
-                </div>
+                <p>{rejectionWarning}</p>
               </div>
             )}
 
@@ -1990,21 +1869,11 @@ export default function KdoZnaApp() {
               const isLastQuestion = currentQuestionIdx === followUpQuestions.length - 1;
 
               return (
-                <div className="bg-white rounded-2xl border-2 border-[#235d39]/40 p-5 space-y-5 shadow-sm">
+                <div className="bg-white rounded-2xl border border-[#235d39]/40 p-5 space-y-4 shadow-xs">
                   <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2.5">
-                      <div className="w-8 h-8 rounded-xl bg-[#235d39]/10 text-[#235d39] flex items-center justify-center shrink-0">
-                        <HelpCircle className="w-5 h-5" />
-                      </div>
-                      <div>
-                        <div className="text-xs font-bold uppercase tracking-wider text-[#235d39]">
-                          Vprašanje {currentQuestionIdx + 1} od {followUpQuestions.length}
-                        </div>
-                        <div className="text-[11px] text-zinc-500">
-                          Izberite odgovor za takojšen premik naprej
-                        </div>
-                      </div>
-                    </div>
+                    <span className="text-xs font-bold uppercase tracking-wider text-[#235d39]">
+                      Vprašanje {currentQuestionIdx + 1} / {followUpQuestions.length}
+                    </span>
 
                     <div className="flex items-center gap-1">
                       {followUpQuestions.map((_, i) => (
@@ -2018,7 +1887,7 @@ export default function KdoZnaApp() {
                     </div>
                   </div>
 
-                  <div className="p-4 rounded-xl bg-zinc-50 border border-zinc-200/80 space-y-3">
+                  <div className="space-y-3">
                     <div className="text-base font-bold text-zinc-900">
                       {currentQ.question}
                     </div>
@@ -2036,7 +1905,7 @@ export default function KdoZnaApp() {
                               className={`px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium border transition ${
                                 isSelected
                                   ? 'bg-[#235d39] text-white border-[#235d39]'
-                                  : 'bg-white text-zinc-800 border-zinc-200 hover:border-[#235d39] hover:bg-[#235d39]/5'
+                                  : 'bg-zinc-50 text-zinc-800 border-zinc-200 hover:border-[#235d39] hover:bg-[#235d39]/5'
                               }`}
                             >
                               {opt}
@@ -2046,34 +1915,32 @@ export default function KdoZnaApp() {
                       </div>
                     )}
 
-                    <div className="pt-1 flex items-center gap-2">
-                      <input
-                        type="text"
-                        disabled={analyzing}
-                        value={userAnswers[currentQuestionIdx] || ''}
-                        onChange={(e) =>
-                          setUserAnswers((prev) => ({ ...prev, [currentQuestionIdx]: e.target.value }))
+                    <input
+                      type="text"
+                      disabled={analyzing}
+                      value={userAnswers[currentQuestionIdx] || ''}
+                      onChange={(e) =>
+                        setUserAnswers((prev) => ({ ...prev, [currentQuestionIdx]: e.target.value }))
+                      }
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          handleAnswerStep();
                         }
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter') {
-                            e.preventDefault();
-                            handleAnswerStep();
-                          }
-                        }}
-                        placeholder="Ali vpišite svoj odgovor in pritisnite Naprej..."
-                        className="flex-1 px-3 py-2 rounded-xl border border-zinc-200 bg-white text-xs sm:text-sm focus:border-[#235d39] focus:ring-0"
-                      />
-                    </div>
+                      }}
+                      placeholder="Ali vpišite svoj odgovor..."
+                      className="w-full px-3.5 py-2 rounded-xl border border-zinc-200 bg-white text-xs sm:text-sm focus:border-[#235d39] focus:ring-0"
+                    />
                   </div>
 
-                  <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-zinc-100">
+                  <div className="flex items-center justify-between gap-3 pt-2 border-t border-zinc-100">
                     <div className="flex items-center gap-3">
                       {currentQuestionIdx > 0 && (
                         <button
                           type="button"
                           disabled={analyzing}
                           onClick={() => setCurrentQuestionIdx((prev) => prev - 1)}
-                          className="inline-flex items-center gap-1 text-xs font-medium text-zinc-600 hover:text-zinc-900"
+                          className="inline-flex items-center gap-1 text-xs font-medium text-zinc-500 hover:text-zinc-900"
                         >
                           <ArrowLeft className="w-3.5 h-3.5" /> Nazaj
                         </button>
@@ -2082,9 +1949,9 @@ export default function KdoZnaApp() {
                         type="button"
                         disabled={analyzing}
                         onClick={() => handleFollowUpSubmit(true)}
-                        className="text-xs font-medium text-zinc-400 hover:text-zinc-700 underline"
+                        className="text-xs text-zinc-400 hover:text-zinc-700"
                       >
-                        Preskoči vsa vprašanja
+                        Preskoči
                       </button>
                     </div>
 
@@ -2092,12 +1959,12 @@ export default function KdoZnaApp() {
                       type="button"
                       disabled={analyzing}
                       onClick={() => handleAnswerStep()}
-                      className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#235d39] text-white text-xs sm:text-sm font-medium hover:bg-[#1b482c] disabled:opacity-50 transition"
+                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#235d39] text-white text-xs sm:text-sm font-medium hover:bg-[#1b482c] disabled:opacity-50 transition"
                     >
                       {analyzing ? (
-                        <><Loader2 className="w-4 h-4 animate-spin" /> Pripravljam načrt...</>
+                        <><Loader2 className="w-4 h-4 animate-spin" /> Pripravljam...</>
                       ) : isLastQuestion ? (
-                        <><Sparkles className="w-4 h-4 text-emerald-200" /> Pripravi tehnični načrt</>
+                        <><Sparkles className="w-4 h-4 text-emerald-200" /> Pripravi načrt</>
                       ) : (
                         <>Naprej <ArrowRight className="w-4 h-4" /></>
                       )}
@@ -2107,190 +1974,122 @@ export default function KdoZnaApp() {
               );
             })()}
 
-            {/* KONČNI AI REZULTAT + SHRANJEVANJE / KOPIRANJE / OBJAVA */}
+            {/* KONČNI AI REZULTAT */}
             {aiResult && aiResult.steps && (
-              <div className="space-y-5">
-                <div className="bg-white rounded-2xl border border-zinc-200 p-5 space-y-5 shadow-sm">
-                  <div className="flex items-start justify-between gap-4">
-                    <div>
-                      <span className="text-xs font-semibold uppercase tracking-wider text-[#235d39]">
-                        {aiResult.category}
-                      </span>
-                      <h2 className="text-xl font-bold mt-0.5">{aiResult.title}</h2>
-                      {aiResult.summary && (
-                        <p className="text-sm text-zinc-600 mt-1.5 leading-relaxed">{aiResult.summary}</p>
-                      )}
-                    </div>
-                    <span
-                      className={`px-2.5 py-1 rounded-full text-xs font-semibold shrink-0 ${
-                        aiResult.riskLevel === 'high'
-                          ? 'bg-red-100 text-red-800'
-                          : aiResult.riskLevel === 'medium'
-                          ? 'bg-amber-100 text-amber-800'
-                          : 'bg-[#235d39]/10 text-[#235d39]'
-                      }`}
-                    >
-                      {aiResult.riskLevel === 'high'
-                        ? 'Visoko tveganje / Mojster'
-                        : aiResult.riskLevel === 'medium'
-                        ? 'Potrebna previdnost'
-                        : 'Varno opravilo'}
-                    </span>
+              <div className="bg-white rounded-2xl border border-zinc-200 p-5 space-y-5 shadow-xs">
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <h2 className="text-lg sm:text-xl font-bold text-zinc-900">{aiResult.title}</h2>
+                    {aiResult.summary && (
+                      <p className="text-sm text-zinc-600 mt-1 leading-relaxed">{aiResult.summary}</p>
+                    )}
                   </div>
+                  <span
+                    className={`px-2.5 py-1 rounded-full text-xs font-semibold shrink-0 ${
+                      aiResult.riskLevel === 'high'
+                        ? 'bg-red-100 text-red-800'
+                        : aiResult.riskLevel === 'medium'
+                        ? 'bg-amber-100 text-amber-800'
+                        : 'bg-[#235d39]/10 text-[#235d39]'
+                    }`}
+                  >
+                    {aiResult.riskLevel === 'high'
+                      ? 'Visoko tveganje'
+                      : aiResult.riskLevel === 'medium'
+                      ? 'Previdnost'
+                      : 'Varno'}
+                  </span>
+                </div>
 
-                  {/* VSEBINA NAČRTA + KOPIRANJE */}
-                  <AIPlanDetails plan={aiResult} copyKey="current-analysis" />
+                <AIPlanDetails plan={aiResult} copyKey="current-analysis" />
 
-                  {/* SHRANJEVANJE V ZAVIHEK "MOJI NAČRTI" */}
-                  <div className="p-3.5 rounded-xl bg-zinc-50 border border-zinc-200/80 flex flex-wrap items-center justify-between gap-3">
-                    <div className="text-xs text-zinc-600">
-                      <strong className="text-zinc-900">Želite projekt urediti sami?</strong> Shranite ta načrt v zavihek Moji načrti.
-                    </div>
+                {/* SPODNJA VRSTICA AKCIJ: SHRANI NAČRT | OBJAVI SOSEDOM | OBJAVI MOJSTROM */}
+                <div className="pt-4 border-t border-zinc-100 space-y-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                     {savedDiySuccess ? (
                       <button
                         type="button"
                         onClick={() => selectTab('my_plans')}
-                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#235d39]/10 text-[#235d39] text-xs font-semibold hover:bg-[#235d39]/20 transition"
+                        className="p-3 rounded-xl border border-[#235d39]/30 bg-[#235d39]/10 text-[#235d39] text-xs font-semibold flex items-center justify-center gap-1.5"
                       >
-                        <CheckCircle2 className="w-4 h-4" /> Odpri Moje načrte →
+                        <CheckCircle2 className="w-4 h-4" /> Shranjeno →
                       </button>
                     ) : (
                       <button
                         type="button"
                         onClick={handleSavePrivateDiyPlan}
                         disabled={savingDiyPlan}
-                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white border border-zinc-300 text-zinc-800 text-xs font-semibold hover:border-[#235d39] hover:text-[#235d39] transition"
+                        className="p-3 rounded-xl border border-zinc-200 bg-white hover:border-zinc-300 text-zinc-800 text-xs font-semibold flex items-center justify-center gap-1.5 transition"
                       >
-                        {savingDiyPlan ? (
-                          <><Loader2 className="w-3.5 h-3.5 animate-spin" /> Shranjujem...</>
-                        ) : (
-                          <><Bookmark className="w-3.5 h-3.5 text-[#235d39]" /> {currentUser ? 'Shrani v Moje načrte' : 'Prijavi se in shrani načrt'}</>
-                        )}
+                        <Bookmark className="w-4 h-4 text-[#235d39]" />
+                        <span>{savingDiyPlan ? 'Shranjujem...' : 'Shrani načrt'}</span>
                       </button>
                     )}
+
+                    <button
+                      type="button"
+                      disabled={aiResult.riskLevel === 'high'}
+                      onClick={() => setPublishNeighbors(!publishNeighbors)}
+                      className={`p-3 rounded-xl border text-xs font-semibold flex items-center justify-center gap-1.5 transition ${
+                        aiResult.riskLevel === 'high'
+                          ? 'opacity-40 cursor-not-allowed bg-zinc-50 border-zinc-200 text-zinc-400'
+                          : publishNeighbors
+                          ? 'border-[#235d39] bg-[#235d39]/10 text-[#235d39]'
+                          : 'border-zinc-200 bg-white hover:border-zinc-300 text-zinc-800'
+                      }`}
+                    >
+                      <HeartHandshake className="w-4 h-4 text-[#235d39]" />
+                      <span>Objavi sosedom</span>
+                      {publishNeighbors && aiResult.riskLevel !== 'high' && <Check className="w-3.5 h-3.5" />}
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setPublishContractors(!publishContractors)}
+                      className={`p-3 rounded-xl border text-xs font-semibold flex items-center justify-center gap-1.5 transition ${
+                        publishContractors
+                          ? 'border-amber-500 bg-amber-50 text-amber-900'
+                          : 'border-zinc-200 bg-white hover:border-zinc-300 text-zinc-800'
+                      }`}
+                    >
+                      <HardHat className="w-4 h-4 text-amber-600" />
+                      <span>Objavi mojstrom</span>
+                      {publishContractors && <Check className="w-3.5 h-3.5" />}
+                    </button>
                   </div>
 
-                  {/* SPODNJA SEKCIJA: DVA GUMBA ZA OBJAVO PROJEKTA */}
-                  <div className="pt-5 border-t border-zinc-200 space-y-4">
-                    <div>
-                      <h3 className="text-base font-bold text-zinc-900">
-                        Potrebujete pomoč pri izvedbi?
-                      </h3>
-                      <p className="text-xs text-zinc-500 mt-0.5">
-                        Označite eno ali <strong>obe možnosti hkrati</strong>, če želite projekt objaviti sosedom in/ali mojstrom v kraju {city}:
-                      </p>
-                    </div>
-
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      <button
-                        type="button"
-                        disabled={aiResult.riskLevel === 'high'}
-                        onClick={() => setPublishNeighbors(!publishNeighbors)}
-                        className={`p-4 rounded-xl border-2 text-left transition flex items-start justify-between gap-3 ${
-                          aiResult.riskLevel === 'high'
-                            ? 'opacity-40 cursor-not-allowed bg-zinc-50 border-zinc-200'
-                            : publishNeighbors
-                            ? 'border-[#235d39] bg-[#235d39]/5'
-                            : 'border-zinc-200 hover:border-zinc-300 bg-white'
-                        }`}
-                      >
-                        <div className="flex items-start gap-3">
-                          <HeartHandshake className="w-5 h-5 text-[#235d39] shrink-0 mt-0.5" />
-                          <div>
-                            <div className="font-bold text-sm text-zinc-900">Objavi sosedom</div>
-                            <div className="text-xs text-zinc-500 mt-0.5">
-                              {aiResult.riskLevel === 'high'
-                                ? 'Zaklenjeno zaradi visokega tveganja'
-                                : 'Brezplačna medsosedska pomoč'}
-                            </div>
-                          </div>
-                        </div>
-                        <div
-                          className={`w-5 h-5 rounded-md border flex items-center justify-center shrink-0 mt-0.5 ${
-                            publishNeighbors && aiResult.riskLevel !== 'high'
-                              ? 'bg-[#235d39] border-[#235d39] text-white'
-                              : 'border-zinc-300 bg-white'
-                          }`}
-                        >
-                          {publishNeighbors && aiResult.riskLevel !== 'high' && <Check className="w-3.5 h-3.5" />}
-                        </div>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => setPublishContractors(!publishContractors)}
-                        className={`p-4 rounded-xl border-2 text-left transition flex items-start justify-between gap-3 ${
-                          publishContractors
-                            ? 'border-[#235d39] bg-[#235d39]/5'
-                            : 'border-zinc-200 hover:border-zinc-300 bg-white'
-                        }`}
-                      >
-                        <div className="flex items-start gap-3">
-                          <HardHat className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
-                          <div>
-                            <div className="font-bold text-sm text-zinc-900">Objavi mojstrom</div>
-                            <div className="text-xs text-zinc-500 mt-0.5">
-                              Zberi ponudbe preverjenih izvajalcev
-                            </div>
-                          </div>
-                        </div>
-                        <div
-                          className={`w-5 h-5 rounded-md border flex items-center justify-center shrink-0 mt-0.5 ${
-                            publishContractors
-                              ? 'bg-[#235d39] border-[#235d39] text-white'
-                              : 'border-zinc-300 bg-white'
-                          }`}
-                        >
-                          {publishContractors && <Check className="w-3.5 h-3.5" />}
-                        </div>
-                      </button>
-                    </div>
-
-                    {(publishNeighbors || publishContractors) && (
-                      <div className="p-4 rounded-xl bg-zinc-50 border border-zinc-200/80 space-y-3">
-                        <div className="text-xs text-zinc-700">
-                          <strong className="text-zinc-900">Opis objave:</strong>{' '}
-                          {aiResult.summary || aiResult.contractorSummary || aiResult.title}
-                        </div>
-
-                        <button
-                          type="button"
-                          onClick={handlePublishSelected}
-                          disabled={publishing}
-                          className="w-full py-3 rounded-xl bg-[#235d39] text-white font-semibold text-sm hover:bg-[#1b482c] transition shadow-xs"
-                        >
-                          {publishing
-                            ? 'Objavljam projekt...'
-                            : !currentUser
-                            ? 'Prijavi se in objavi projekt'
-                            : publishNeighbors && publishContractors
-                            ? 'Objavi projekt sosedom in mojstrom'
-                            : publishNeighbors
-                            ? 'Objavi projekt sosedom'
-                            : 'Objavi projekt mojstrom'}
-                        </button>
-                      </div>
-                    )}
-                  </div>
+                  {(publishNeighbors || publishContractors) && (
+                    <button
+                      type="button"
+                      onClick={handlePublishSelected}
+                      disabled={publishing}
+                      className="w-full py-3 rounded-xl bg-[#235d39] text-white font-semibold text-sm hover:bg-[#1b482c] transition"
+                    >
+                      {publishing
+                        ? 'Objavljam...'
+                        : !currentUser
+                        ? 'Prijavi se in objavi'
+                        : publishNeighbors && publishContractors
+                        ? `Objavi sosedom in mojstrom (${city})`
+                        : publishNeighbors
+                        ? `Objavi sosedom (${city})`
+                        : `Objavi mojstrom (${city})`}
+                    </button>
+                  )}
                 </div>
               </div>
             )}
           </div>
         )}
 
-        {/* 2. ZAVIHEK: MOJI PROJEKTI (OBJAVLJENI SOSEDOM IN/ALI MOJSTROM) */}
+        {/* 2. ZAVIHEK: MOJI PROJEKTI */}
         {activeTab === 'my_projects' && currentUser && (
           <div className="space-y-4">
-            <div>
-              <h1 className="text-xl font-bold">Moji projekti ({myPublishedProjects.length})</h1>
-              <p className="text-sm text-zinc-500">
-                Projekti, ki ste jih objavili sosedom ali mojstrom, in prejete ponudbe.
-              </p>
-            </div>
+            <h1 className="text-xl font-bold">Moji projekti ({myPublishedProjects.length})</h1>
 
             {myPublishedProjects.length === 0 ? (
               <div className="bg-white rounded-2xl border border-zinc-200 p-8 text-center text-sm text-zinc-500">
-                Nimate še nobenega objavljenega projekta. Kliknite <strong>+ Nov projekt</strong> zgoraj.
+                Nimate še objavljenih projektov.
               </div>
             ) : (
               myPublishedProjects.map((req) => {
@@ -2307,24 +2106,21 @@ export default function KdoZnaApp() {
                     <div className="flex items-start justify-between gap-3">
                       <div className="flex-1 min-w-0">
                         <div className="flex flex-wrap items-center gap-1.5 text-xs text-zinc-500">
-                          <span className="font-medium text-[#235d39]">{req.category}</span>
-                          <span>•</span>
                           <span>{req.city}</span>
                           <span>•</span>
+                          <span className="font-medium text-zinc-700">
+                            {req.status === 'open' ? 'Odprto' : req.status === 'assigned' ? 'V izvajanju' : 'Zaključeno ✓'}
+                          </span>
                           {hasNeighborTag && (
-                            <span className="px-2 py-0.5 rounded-full font-medium bg-[#235d39]/10 text-[#235d39]">
+                            <span className="px-2 py-0.5 rounded-full text-[11px] font-medium bg-[#235d39]/10 text-[#235d39]">
                               Sosed
                             </span>
                           )}
                           {hasContractorTag && (
-                            <span className="px-2 py-0.5 rounded-full font-medium bg-amber-100 text-amber-800">
+                            <span className="px-2 py-0.5 rounded-full text-[11px] font-medium bg-amber-100 text-amber-800">
                               Mojster
                             </span>
                           )}
-                          <span>•</span>
-                          {req.status === 'open' && <span className="px-2 py-0.5 rounded-full bg-zinc-100 text-zinc-700 font-medium">Odprto</span>}
-                          {req.status === 'assigned' && <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 font-medium">V izvajanju</span>}
-                          {req.status === 'completed' && <span className="px-2 py-0.5 rounded-full bg-[#235d39]/15 text-[#235d39] font-medium">Zaključeno ✓</span>}
                         </div>
                         <h2 className="text-lg font-bold mt-1">{req.title}</h2>
                         <p className="text-sm text-zinc-600 mt-1 whitespace-pre-line">{req.description}</p>
@@ -2334,7 +2130,7 @@ export default function KdoZnaApp() {
                         type="button"
                         onClick={() => handleDeleteRequest(req.id)}
                         className="p-2 rounded-xl text-zinc-400 hover:text-red-600 hover:bg-red-50 transition shrink-0"
-                        title="Izbriši projekt"
+                        title="Izbriši"
                       >
                         <Trash2 className="w-4 h-4" />
                       </button>
@@ -2343,46 +2139,37 @@ export default function KdoZnaApp() {
                     {/* SAMO DVA GUMBA: PRIKAŽI NAČRT IN KOPIRAJ NAČRT */}
                     {req.ai_analysis && req.ai_analysis.steps && (
                       <div className="pt-2 border-t border-zinc-100 space-y-3">
-                        <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center justify-between gap-2">
                           <button
                             type="button"
                             onClick={() =>
                               setExpandedPlanIds((prev) => ({ ...prev, [req.id]: !isPlanExpanded }))
                             }
-                            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-zinc-100 hover:bg-zinc-200/80 text-zinc-900 text-xs font-semibold transition"
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-zinc-100 hover:bg-zinc-200/80 text-zinc-800 text-xs font-medium transition"
                           >
-                            <Wrench className="w-3.5 h-3.5 text-[#235d39]" />
                             <span>{isPlanExpanded ? 'Skrij načrt' : 'Prikaži načrt'}</span>
-                            {isPlanExpanded ? (
-                              <ChevronUp className="w-3.5 h-3.5 text-zinc-500" />
-                            ) : (
-                              <ChevronDown className="w-3.5 h-3.5 text-zinc-500" />
-                            )}
+                            {isPlanExpanded ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
                           </button>
 
                           <button
                             type="button"
                             onClick={() => handleCopyPlan(req.ai_analysis, `proj-${req.id}`)}
-                            className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-medium border transition ${
+                            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium border transition ${
                               copiedId === `proj-${req.id}`
                                 ? 'bg-[#235d39] text-white border-[#235d39]'
-                                : 'bg-white text-zinc-800 border-zinc-200 hover:border-[#235d39]/50'
+                                : 'bg-white text-zinc-700 border-zinc-200 hover:border-[#235d39]/50'
                             }`}
                           >
                             {copiedId === `proj-${req.id}` ? (
-                              <>
-                                <Check className="w-3.5 h-3.5" /> Kopirano
-                              </>
+                              <><Check className="w-3.5 h-3.5" /> Kopirano</>
                             ) : (
-                              <>
-                                <Copy className="w-3.5 h-3.5 text-[#235d39]" /> Kopiraj načrt
-                              </>
+                              <><Copy className="w-3.5 h-3.5 text-[#235d39]" /> Kopiraj načrt</>
                             )}
                           </button>
                         </div>
 
                         {isPlanExpanded && (
-                          <div className="pt-2">
+                          <div className="pt-1">
                             <AIPlanDetails plan={req.ai_analysis} />
                           </div>
                         )}
@@ -2390,18 +2177,18 @@ export default function KdoZnaApp() {
                     )}
 
                     {/* PREJETE PONUDBE */}
-                    <div className="pt-3 border-t border-zinc-100 space-y-3">
-                      <div className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
-                        Prejete ponudbe ({req.offers?.length || 0})
+                    <div className="pt-3 border-t border-zinc-100 space-y-2.5">
+                      <div className="text-xs font-semibold text-zinc-400">
+                        Ponudbe ({req.offers?.length || 0})
                       </div>
 
                       {(!req.offers || req.offers.length === 0) ? (
-                        <p className="text-sm text-zinc-500">Čakamo na prve odzive sosedov ali mojstrov...</p>
+                        <p className="text-xs text-zinc-400">Čakamo na prve ponudbe...</p>
                       ) : (
                         req.offers.map((offer) => (
                           <div
                             key={offer.id}
-                            className={`p-3.5 rounded-xl border text-sm space-y-2.5 ${
+                            className={`p-3.5 rounded-xl border text-sm space-y-2 ${
                               offer.status === 'accepted'
                                 ? 'border-[#235d39] bg-[#235d39]/5'
                                 : 'border-zinc-200 bg-zinc-50/50'
@@ -2413,14 +2200,14 @@ export default function KdoZnaApp() {
                                 <span className="font-bold text-base">{offer.price} €</span>
                               ) : (
                                 <span className="text-xs font-medium text-[#235d39] bg-[#235d39]/10 px-2 py-0.5 rounded-full">
-                                  Brezplačna pomoč
+                                  Brezplačno
                                 </span>
                               )}
                             </div>
 
-                            <p className="text-zinc-700">{offer.message}</p>
+                            <p className="text-zinc-700 text-xs sm:text-sm">{offer.message}</p>
 
-                            <ContactInfoBar profile={offer.provider} label="Kontakt prijavljenega" />
+                            <ContactInfoBar profile={offer.provider} />
 
                             <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
                               <span className="text-xs text-zinc-500 flex items-center gap-1">
@@ -2432,23 +2219,23 @@ export default function KdoZnaApp() {
                                   <button
                                     type="button"
                                     onClick={() => handleSelectOffer(req, offer)}
-                                    className="px-3 py-1.5 rounded-lg bg-[#235d39] text-white text-xs font-medium hover:bg-[#1b482c]"
+                                    className="px-3 py-1.5 rounded-xl bg-[#235d39] text-white text-xs font-medium hover:bg-[#1b482c]"
                                   >
-                                    Izberi tega ponudnika
+                                    Izberi
                                   </button>
                                 )}
 
                                 {offer.status === 'accepted' && (
-                                  <span className="text-xs font-semibold text-[#235d39]">✓ Izbran ponudnik</span>
+                                  <span className="text-xs font-semibold text-[#235d39]">✓ Izbran</span>
                                 )}
 
                                 {offer.status === 'accepted' && req.status === 'assigned' && (
                                   <button
                                     type="button"
                                     onClick={() => handleCompleteProject(req, acceptedOffer)}
-                                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#235d39] text-white text-xs font-medium hover:bg-[#1b482c]"
+                                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[#235d39] text-white text-xs font-medium hover:bg-[#1b482c]"
                                   >
-                                    <CheckCircle className="w-3.5 h-3.5" /> Zaključi projekt
+                                    <CheckCircle className="w-3.5 h-3.5" /> Zaključi
                                   </button>
                                 )}
 
@@ -2463,12 +2250,12 @@ export default function KdoZnaApp() {
                                           isContractor: offer.offer_type === 'contractor',
                                         })
                                       }
-                                      className="px-3 py-1.5 rounded-lg bg-amber-500 text-white text-xs font-medium hover:bg-amber-600"
+                                      className="px-3 py-1.5 rounded-xl bg-amber-500 text-white text-xs font-medium hover:bg-amber-600"
                                     >
-                                      Oceni izvajalca
+                                      Oceni
                                     </button>
                                   ) : (
-                                    <span className="text-xs text-zinc-500 font-medium">Ocena oddana ✓</span>
+                                    <span className="text-xs text-zinc-400">Ocenjeno ✓</span>
                                   )
                                 )}
                               </div>
@@ -2484,19 +2271,14 @@ export default function KdoZnaApp() {
           </div>
         )}
 
-        {/* ZAVIHEK: MOJI NAČRTI */}
+        {/* 3. ZAVIHEK: MOJI NAČRTI */}
         {activeTab === 'my_plans' && currentUser && (
           <div className="space-y-4">
-            <div>
-              <h1 className="text-xl font-bold">Moji načrti ({myPrivatePlans.length})</h1>
-              <p className="text-sm text-zinc-500">
-                Zasebno shranjeni AI načrti, navodila in seznami materiala za samostojno izvedbo.
-              </p>
-            </div>
+            <h1 className="text-xl font-bold">Moji načrti ({myPrivatePlans.length})</h1>
 
             {myPrivatePlans.length === 0 ? (
               <div className="bg-white rounded-2xl border border-zinc-200 p-8 text-center text-sm text-zinc-500">
-                Nimate še nobenega shranjenega načrta. Ko naredite AI analizo pod <strong>+ Nov projekt</strong>, kliknite <strong>Shrani v Moje načrte</strong>.
+                Nimate še shranjenih načrtov.
               </div>
             ) : (
               myPrivatePlans.map((planReq) => {
@@ -2509,14 +2291,10 @@ export default function KdoZnaApp() {
                   <div key={planReq.id} className="bg-white rounded-2xl border border-zinc-200 p-5 space-y-4">
                     <div className="flex items-start justify-between gap-3">
                       <div className="flex-1 min-w-0">
-                        <div className="flex flex-wrap items-center gap-2 text-xs text-zinc-500">
-                          <span className="font-medium text-[#235d39]">{planReq.category}</span>
-                          <span>•</span>
+                        <div className="flex items-center gap-1.5 text-xs text-zinc-500">
                           <span>{planReq.city}</span>
                           <span>•</span>
-                          <span className="px-2 py-0.5 rounded-full font-medium bg-zinc-100 text-zinc-700">
-                            Zasebni načrt
-                          </span>
+                          <span>{planReq.category}</span>
                         </div>
                         <h2 className="text-lg font-bold mt-1">{planReq.title}</h2>
                         <p className="text-sm text-zinc-600 mt-1 whitespace-pre-line">{planReq.description}</p>
@@ -2526,7 +2304,7 @@ export default function KdoZnaApp() {
                         type="button"
                         onClick={() => handleDeleteRequest(planReq.id)}
                         className="p-2 rounded-xl text-zinc-400 hover:text-red-600 hover:bg-red-50 transition shrink-0"
-                        title="Izbriši načrt"
+                        title="Izbriši"
                       >
                         <Trash2 className="w-4 h-4" />
                       </button>
@@ -2535,118 +2313,98 @@ export default function KdoZnaApp() {
                     {/* SAMO DVA GUMBA: PRIKAŽI NAČRT IN KOPIRAJ NAČRT */}
                     {planReq.ai_analysis && planReq.ai_analysis.steps && (
                       <div className="pt-2 border-t border-zinc-100 space-y-3">
-                        <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center justify-between gap-2">
                           <button
                             type="button"
                             onClick={() =>
                               setExpandedPlanIds((prev) => ({ ...prev, [planReq.id]: !isPlanExpanded }))
                             }
-                            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-zinc-100 hover:bg-zinc-200/80 text-zinc-900 text-xs font-semibold transition"
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-zinc-100 hover:bg-zinc-200/80 text-zinc-800 text-xs font-medium transition"
                           >
-                            <Wrench className="w-3.5 h-3.5 text-[#235d39]" />
                             <span>{isPlanExpanded ? 'Skrij načrt' : 'Prikaži načrt'}</span>
-                            {isPlanExpanded ? (
-                              <ChevronUp className="w-3.5 h-3.5 text-zinc-500" />
-                            ) : (
-                              <ChevronDown className="w-3.5 h-3.5 text-zinc-500" />
-                            )}
+                            {isPlanExpanded ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
                           </button>
 
                           <button
                             type="button"
                             onClick={() => handleCopyPlan(planReq.ai_analysis, `plan-${planReq.id}`)}
-                            className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-medium border transition ${
+                            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium border transition ${
                               copiedId === `plan-${planReq.id}`
                                 ? 'bg-[#235d39] text-white border-[#235d39]'
-                                : 'bg-white text-zinc-800 border-zinc-200 hover:border-[#235d39]/50'
+                                : 'bg-white text-zinc-700 border-zinc-200 hover:border-[#235d39]/50'
                             }`}
                           >
                             {copiedId === `plan-${planReq.id}` ? (
-                              <>
-                                <Check className="w-3.5 h-3.5" /> Kopirano
-                              </>
+                              <><Check className="w-3.5 h-3.5" /> Kopirano</>
                             ) : (
-                              <>
-                                <Copy className="w-3.5 h-3.5 text-[#235d39]" /> Kopiraj načrt
-                              </>
+                              <><Copy className="w-3.5 h-3.5 text-[#235d39]" /> Kopiraj načrt</>
                             )}
                           </button>
                         </div>
 
                         {isPlanExpanded && (
-                          <div className="pt-2">
+                          <div className="pt-1">
                             <AIPlanDetails plan={planReq.ai_analysis} />
                           </div>
                         )}
                       </div>
                     )}
 
-                    {/* OBJAVA NAČRTA SOSEDOM IN/ALI MOJSTROM (MOŽNO IZBRATI OBA) */}
-                    <div className="pt-3 border-t border-zinc-100 space-y-2.5">
-                      <div className="text-xs font-medium text-zinc-600">
-                        Delite načrt in poiščite pomoč (lahko izberete oba):
-                      </div>
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <button
-                            type="button"
-                            disabled={!canSelectNeighbor}
-                            onClick={() =>
-                              setPlanPublishTargets((prev) => ({
-                                ...prev,
-                                [planReq.id]: { ...selection, neighbor: !selection.neighbor },
-                              }))
-                            }
-                            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border transition ${
-                              !canSelectNeighbor
-                                ? 'opacity-40 cursor-not-allowed bg-zinc-50 border-zinc-200 text-zinc-400'
-                                : selection.neighbor
-                                ? 'bg-[#235d39]/10 border-[#235d39] text-[#235d39]'
-                                : 'bg-white border-zinc-200 text-zinc-700 hover:border-zinc-300'
-                            }`}
-                          >
-                            <HeartHandshake className="w-3.5 h-3.5" />
-                            <span>Sosedom</span>
-                            {selection.neighbor && canSelectNeighbor && <Check className="w-3.5 h-3.5" />}
-                          </button>
+                    {/* KOMPAKTNA OBJAVA NAČRTA SOSEDOM IN/ALI MOJSTROM */}
+                    <div className="pt-3 border-t border-zinc-100 flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          disabled={!canSelectNeighbor}
+                          onClick={() =>
+                            setPlanPublishTargets((prev) => ({
+                              ...prev,
+                              [planReq.id]: { ...selection, neighbor: !selection.neighbor },
+                            }))
+                          }
+                          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium border transition ${
+                            !canSelectNeighbor
+                              ? 'opacity-40 cursor-not-allowed bg-zinc-50 border-zinc-200 text-zinc-400'
+                              : selection.neighbor
+                              ? 'bg-[#235d39]/10 border-[#235d39] text-[#235d39]'
+                              : 'bg-white border-zinc-200 text-zinc-700 hover:border-zinc-300'
+                          }`}
+                        >
+                          <HeartHandshake className="w-3.5 h-3.5" />
+                          <span>Sosedom</span>
+                          {selection.neighbor && canSelectNeighbor && <Check className="w-3.5 h-3.5" />}
+                        </button>
 
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setPlanPublishTargets((prev) => ({
-                                ...prev,
-                                [planReq.id]: { ...selection, contractor: !selection.contractor },
-                              }))
-                            }
-                            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border transition ${
-                              selection.contractor
-                                ? 'bg-amber-50 border-amber-500 text-amber-800'
-                                : 'bg-white border-zinc-200 text-zinc-700 hover:border-zinc-300'
-                            }`}
-                          >
-                            <HardHat className="w-3.5 h-3.5 text-amber-600" />
-                            <span>Mojstrom</span>
-                            {selection.contractor && <Check className="w-3.5 h-3.5" />}
-                          </button>
-                        </div>
-
-                        {hasSelection && (
-                          <button
-                            type="button"
-                            disabled={publishingPlanId === planReq.id}
-                            onClick={() => handlePublishSavedPlan(planReq)}
-                            className="px-4 py-1.5 rounded-xl bg-[#235d39] text-white text-xs font-semibold hover:bg-[#1b482c] disabled:opacity-50 transition"
-                          >
-                            {publishingPlanId === planReq.id
-                              ? 'Objavljam...'
-                              : selection.neighbor && canSelectNeighbor && selection.contractor
-                              ? 'Objavi sosedom in mojstrom'
-                              : selection.neighbor && canSelectNeighbor
-                              ? 'Objavi sosedom'
-                              : 'Objavi mojstrom'}
-                          </button>
-                        )}
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setPlanPublishTargets((prev) => ({
+                              ...prev,
+                              [planReq.id]: { ...selection, contractor: !selection.contractor },
+                            }))
+                          }
+                          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium border transition ${
+                            selection.contractor
+                              ? 'bg-amber-50 border-amber-500 text-amber-800'
+                              : 'bg-white border-zinc-200 text-zinc-700 hover:border-zinc-300'
+                          }`}
+                        >
+                          <HardHat className="w-3.5 h-3.5 text-amber-600" />
+                          <span>Mojstrom</span>
+                          {selection.contractor && <Check className="w-3.5 h-3.5" />}
+                        </button>
                       </div>
+
+                      {hasSelection && (
+                        <button
+                          type="button"
+                          disabled={publishingPlanId === planReq.id}
+                          onClick={() => handlePublishSavedPlan(planReq)}
+                          className="px-4 py-1.5 rounded-xl bg-[#235d39] text-white text-xs font-medium hover:bg-[#1b482c] disabled:opacity-50 transition"
+                        >
+                          {publishingPlanId === planReq.id ? 'Objavljam...' : 'Objavi projekt'}
+                        </button>
+                      )}
                     </div>
                   </div>
                 );
@@ -2655,26 +2413,14 @@ export default function KdoZnaApp() {
           </div>
         )}
 
-        {/* ZAVIHEK: MOJE PONUDBE */}
+        {/* 4. ZAVIHEK: MOJE PONUDBE */}
         {activeTab === 'my_offers' && currentUser && (
           <div className="space-y-4">
-            <div>
-              <h1 className="text-xl font-bold">Moje ponudbe ({myOffersCount})</h1>
-              <p className="text-sm text-zinc-500">
-                Pregled vseh projektov, na katere ste se prijavili s ponudbo.
-              </p>
-            </div>
+            <h1 className="text-xl font-bold">Moje ponudbe ({myOffersCount})</h1>
 
             {mySubmittedOffers.length === 0 ? (
-              <div className="bg-white rounded-2xl border border-zinc-200 p-8 text-center text-sm text-zinc-500 space-y-2">
-                <p>Trenutno nimate še nobene oddane ponudbe.</p>
-                <button
-                  type="button"
-                  onClick={() => selectTab(currentUser.role === 'contractor' ? 'contractor_feed' : 'neighbor_feed')}
-                  className="text-[#235d39] font-medium hover:underline"
-                >
-                  Poglej odprte prošnje →
-                </button>
+              <div className="bg-white rounded-2xl border border-zinc-200 p-8 text-center text-sm text-zinc-500">
+                Nimate še oddanih ponudb.
               </div>
             ) : (
               mySubmittedOffers.map(({ req, offer }) => {
@@ -2685,106 +2431,85 @@ export default function KdoZnaApp() {
                 return (
                   <div
                     key={offer.id}
-                    className={`bg-white rounded-2xl border p-5 space-y-3.5 ${
-                      offer.status === 'accepted'
-                        ? 'border-[#235d39]'
-                        : 'border-zinc-200'
+                    className={`bg-white rounded-2xl border p-5 space-y-3 ${
+                      offer.status === 'accepted' ? 'border-[#235d39]' : 'border-zinc-200'
                     }`}
                   >
                     <div className="flex flex-wrap items-start justify-between gap-2">
                       <div>
-                        <div className="flex flex-wrap items-center gap-2 text-xs text-zinc-500 mb-1">
-                          <span className="font-semibold text-[#235d39]">{req.category}</span>
+                        <div className="flex items-center gap-1.5 text-xs text-zinc-500 mb-0.5">
+                          <span>{req.city}</span>
                           <span>•</span>
-                          <span className="font-medium text-zinc-700">{req.city}</span>
-                          <span>•</span>
-                          <span>Naročnik: <UserBadge profile={req.author} /></span>
+                          <UserBadge profile={req.author} />
                         </div>
                         <h2 className="text-lg font-bold">{req.title}</h2>
                       </div>
 
-                      <div>
-                        {offer.status === 'accepted' ? (
-                          req.status === 'completed' ? (
-                            <span className="px-2.5 py-1 rounded-full bg-[#235d39]/15 text-[#235d39] text-xs font-semibold">
-                              ✓ Projekt zaključen
-                            </span>
-                          ) : (
-                            <span className="px-2.5 py-1 rounded-full bg-[#235d39] text-white text-xs font-semibold">
-                              🎉 Izbrani ste!
-                            </span>
-                          )
-                        ) : offer.status === 'rejected' ? (
-                          <span className="px-2.5 py-1 rounded-full bg-zinc-100 text-zinc-500 text-xs font-medium">
-                            Izbran drug ponudnik
-                          </span>
-                        ) : (
-                          <span className="px-2.5 py-1 rounded-full bg-amber-100 text-amber-800 text-xs font-medium">
-                            Čaka na izbiro
-                          </span>
-                        )}
-                      </div>
+                      <span
+                        className={`px-2.5 py-1 rounded-full text-xs font-medium ${
+                          offer.status === 'accepted'
+                            ? 'bg-[#235d39]/15 text-[#235d39]'
+                            : offer.status === 'rejected'
+                            ? 'bg-zinc-100 text-zinc-500'
+                            : 'bg-amber-100 text-amber-800'
+                        }`}
+                      >
+                        {offer.status === 'accepted'
+                          ? req.status === 'completed'
+                            ? 'Zaključeno ✓'
+                            : 'Izbrani ste!'
+                          : offer.status === 'rejected'
+                          ? 'Zavrnjeno'
+                          : 'V čakanju'}
+                      </span>
                     </div>
 
                     <p className="text-sm text-zinc-600 whitespace-pre-line">{req.description}</p>
 
-                    <div className="p-3.5 rounded-xl bg-zinc-50 border border-zinc-200/80 space-y-2 text-sm">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-bold uppercase tracking-wider text-zinc-500">
-                          Vaša ponudba
-                        </span>
+                    <div className="p-3 rounded-xl bg-zinc-50 border border-zinc-100 space-y-1.5 text-xs sm:text-sm">
+                      <div className="flex items-center justify-between">
+                        <span className="text-zinc-500">{offer.availability}</span>
                         {offer.offer_type === 'contractor' ? (
-                          <span className="font-bold text-base text-zinc-900">{offer.price} €</span>
+                          <span className="font-bold text-zinc-900">{offer.price} €</span>
                         ) : (
-                          <span className="text-xs font-medium text-[#235d39] bg-[#235d39]/10 px-2 py-0.5 rounded-full">
-                            Brezplačna pomoč
-                          </span>
+                          <span className="text-xs font-medium text-[#235d39]">Brezplačna pomoč</span>
                         )}
                       </div>
-                      <p className="text-zinc-700 text-xs sm:text-sm">{offer.message}</p>
-                      <div className="text-xs text-zinc-500 flex items-center gap-1">
-                        <Clock className="w-3.5 h-3.5" /> {offer.availability}
-                      </div>
+                      <p className="text-zinc-700">{offer.message}</p>
                     </div>
 
                     {offer.status === 'accepted' && (
-                      <ContactInfoBar profile={req.author} label="Kontakt naročnika" />
+                      <ContactInfoBar profile={req.author} />
                     )}
 
-                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                    <div className="flex items-center justify-between pt-1">
                       {offer.status === 'pending' && (
                         <button
                           type="button"
                           onClick={() => handleDeleteOffer(offer.id)}
-                          className="inline-flex items-center gap-1 text-xs font-medium text-red-600 hover:text-red-700 hover:underline"
+                          className="text-xs font-medium text-red-600 hover:underline"
                         >
-                          <Trash2 className="w-3.5 h-3.5" /> Umakni ponudbo
+                          Umakni ponudbo
                         </button>
                       )}
 
-                      {offer.status === 'accepted' && req.author && (
-                        req.status === 'completed' ? (
-                          !alreadyReviewed ? (
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setReviewModal({
-                                  requestId: req.id,
-                                  targetUser: req.author!,
-                                  isContractor: false,
-                                })
-                              }
-                              className="px-3.5 py-1.5 rounded-lg bg-amber-500 text-white text-xs font-medium hover:bg-amber-600"
-                            >
-                              Oceni naročnika
-                            </button>
-                          ) : (
-                            <span className="text-xs text-zinc-500 font-medium">Ocena oddana ✓</span>
-                          )
+                      {offer.status === 'accepted' && req.author && req.status === 'completed' && (
+                        !alreadyReviewed ? (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setReviewModal({
+                                requestId: req.id,
+                                targetUser: req.author!,
+                                isContractor: false,
+                              })
+                            }
+                            className="px-3.5 py-1.5 rounded-xl bg-amber-500 text-white text-xs font-medium hover:bg-amber-600"
+                          >
+                            Oceni naročnika
+                          </button>
                         ) : (
-                          <span className="text-xs text-[#235d39]">
-                            Ocenjevanje bo na voljo, ko naročnik zaključi projekt.
-                          </span>
+                          <span className="text-xs text-zinc-400">Ocenjeno ✓</span>
                         )
                       )}
                     </div>
@@ -2795,13 +2520,10 @@ export default function KdoZnaApp() {
           </div>
         )}
 
-        {/* 3. ZAVIHEK: MEDSOSEDSKA POMOČ */}
+        {/* 5. ZAVIHEK: MEDSOSEDSKA POMOČ */}
         {activeTab === 'neighbor_feed' && currentUser?.role === 'user' && (
           <div className="space-y-4">
-            <div>
-              <h1 className="text-xl font-bold">Medsosedska pomoč</h1>
-              <p className="text-sm text-zinc-500">Brezplačna medsebojna pomoč med sosedi.</p>
-            </div>
+            <h1 className="text-xl font-bold">Medsosedska pomoč</h1>
 
             <CityFilterBar />
 
@@ -2816,7 +2538,7 @@ export default function KdoZnaApp() {
               if (filtered.length === 0) {
                 return (
                   <div className="bg-white rounded-2xl border border-zinc-200 p-8 text-center text-sm text-zinc-500">
-                    Za izbrani filter trenutno ni odprtih prošenj za sosedsko pomoč.
+                    Trenutno ni odprtih prošenj.
                   </div>
                 );
               }
@@ -2830,84 +2552,73 @@ export default function KdoZnaApp() {
                 return (
                   <div key={req.id} className="bg-white rounded-2xl border border-zinc-200 p-5 space-y-3">
                     <div>
-                      <div className="flex items-center gap-2 text-xs text-zinc-500 mb-1">
+                      <div className="flex items-center gap-1.5 text-xs text-zinc-500 mb-0.5">
                         <UserBadge profile={req.author} />
                         <span>•</span>
-                        <span className="font-medium text-zinc-700">{req.city}</span>
+                        <span>{req.city}</span>
                       </div>
                       <h2 className="text-lg font-bold">{req.title}</h2>
                       <p className="text-sm text-zinc-600 mt-1 whitespace-pre-line">{req.description}</p>
                     </div>
 
                     {myOffer ? (
-                      <div className="p-3.5 rounded-xl bg-[#235d39]/5 border border-[#235d39]/30 text-sm space-y-2.5">
+                      <div className="p-3 rounded-xl bg-[#235d39]/5 border border-[#235d39]/30 text-sm space-y-2">
                         <div className="flex items-center justify-between gap-2">
-                          <span className="font-medium text-[#235d39]">
+                          <span className="font-medium text-[#235d39] text-xs sm:text-sm">
                             {myOffer.status === 'accepted'
                               ? req.status === 'completed'
-                                ? '✓ Projekt je zaključen!'
-                                : '🎉 Naročnik vas je izbral za pomoč!'
-                              : '✓ Vaša ponudba za pomoč je oddana.'}
+                                ? 'Zaključeno ✓'
+                                : 'Izbrani ste!'
+                              : 'Ponudba oddana ✓'}
                           </span>
 
                           {myOffer.status === 'pending' && (
                             <button
                               type="button"
                               onClick={() => handleDeleteOffer(myOffer.id)}
-                              className="inline-flex items-center gap-1 text-xs font-medium text-red-600 hover:text-red-700 hover:underline"
+                              className="text-xs font-medium text-red-600 hover:underline"
                             >
-                              <Trash2 className="w-3.5 h-3.5" /> Umakni ponudbo
+                              Umakni
                             </button>
                           )}
                         </div>
 
                         {myOffer.status === 'accepted' && req.author && (
                           <>
-                            <ContactInfoBar profile={req.author} label="Kontakt naročnika" />
-
-                            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                              {req.status === 'completed' ? (
-                                !alreadyReviewed ? (
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      setReviewModal({
-                                        requestId: req.id,
-                                        targetUser: req.author!,
-                                        isContractor: false,
-                                      })
-                                    }
-                                    className="px-3 py-1.5 rounded-lg bg-amber-500 text-white text-xs font-medium hover:bg-amber-600"
-                                  >
-                                    Oceni naročnika
-                                  </button>
-                                ) : (
-                                  <span className="text-xs text-zinc-500 font-medium">Ocena oddana ✓</span>
-                                )
-                              ) : (
-                                <span className="text-[11px] text-[#235d39]">
-                                  Ocenjevanje bo mogoče, ko naročnik zaključi projekt.
-                                </span>
-                              )}
-                            </div>
+                            <ContactInfoBar profile={req.author} />
+                            {req.status === 'completed' && !alreadyReviewed && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setReviewModal({
+                                    requestId: req.id,
+                                    targetUser: req.author!,
+                                    isContractor: false,
+                                  })
+                                }
+                                className="px-3 py-1.5 rounded-xl bg-amber-500 text-white text-xs font-medium hover:bg-amber-600"
+                              >
+                                Oceni naročnika
+                              </button>
+                            )}
                           </>
                         )}
                       </div>
                     ) : req.status === 'open' ? (
                       offeringRequestId === req.id ? (
-                        <div className="pt-3 border-t border-zinc-100 space-y-3">
+                        <div className="pt-3 border-t border-zinc-100 space-y-2.5">
                           <input
                             type="text"
                             value={offerAvailability}
                             onChange={(e) => setOfferAvailability(e.target.value)}
-                            placeholder="Kdaj imate čas? (npr. Danes po 17h)"
+                            placeholder="Kdaj imate čas?"
                             className="w-full px-3 py-2 rounded-xl border border-zinc-200 text-sm"
                           />
                           <textarea
                             rows={2}
                             value={offerMessage}
                             onChange={(e) => setOfferMessage(e.target.value)}
-                            placeholder="Kratko sporočilo sosedu (npr. Imam potrebno orodje, z veseljem priskočim na pomoč)..."
+                            placeholder="Sporočilo sosedu..."
                             className="w-full px-3 py-2 rounded-xl border border-zinc-200 text-sm"
                           />
                           <div className="flex gap-2">
@@ -2915,14 +2626,14 @@ export default function KdoZnaApp() {
                               type="button"
                               onClick={() => handleSubmitOffer(req)}
                               disabled={submittingOffer || !offerMessage.trim()}
-                              className="px-4 py-2 rounded-xl bg-[#235d39] text-white text-sm font-medium hover:bg-[#1b482c]"
+                              className="px-4 py-2 rounded-xl bg-[#235d39] text-white text-xs sm:text-sm font-medium hover:bg-[#1b482c]"
                             >
-                              {submittingOffer ? 'Pošiljam...' : 'Potrdi brezplačno pomoč'}
+                              {submittingOffer ? 'Pošiljam...' : 'Potrdi pomoč'}
                             </button>
                             <button
                               type="button"
                               onClick={() => setOfferingRequestId(null)}
-                              className="px-3 py-2 rounded-xl border border-zinc-200 text-sm"
+                              className="px-3 py-2 rounded-xl border border-zinc-200 text-xs sm:text-sm"
                             >
                               Prekliči
                             </button>
@@ -2932,13 +2643,13 @@ export default function KdoZnaApp() {
                         <button
                           type="button"
                           onClick={() => { setOfferingRequestId(req.id); setOfferMessage(''); }}
-                          className="px-4 py-2 rounded-xl bg-[#235d39] text-white text-sm font-medium hover:bg-[#1b482c]"
+                          className="px-4 py-2 rounded-xl bg-[#235d39] text-white text-xs sm:text-sm font-medium hover:bg-[#1b482c]"
                         >
-                          Ponudi brezplačno pomoč
+                          Ponudi pomoč
                         </button>
                       )
                     ) : (
-                      <span className="text-xs text-zinc-400">Oglas je že oddan ali zaključen.</span>
+                      <span className="text-xs text-zinc-400">Oddano.</span>
                     )}
                   </div>
                 );
@@ -2947,13 +2658,10 @@ export default function KdoZnaApp() {
           </div>
         )}
 
-        {/* 4. ZAVIHEK: POVPRAŠEVANJA ZA MOJSTRE */}
+        {/* 6. ZAVIHEK: POVPRAŠEVANJA ZA MOJSTRE */}
         {activeTab === 'contractor_feed' && currentUser?.role === 'contractor' && (
           <div className="space-y-4">
-            <div>
-              <h1 className="text-xl font-bold">Povpraševanja strank</h1>
-              <p className="text-sm text-zinc-500">Preglejte opise projektov in oddajte okvirno ponudbo.</p>
-            </div>
+            <h1 className="text-xl font-bold">Povpraševanja strank</h1>
 
             <CityFilterBar />
 
@@ -2967,7 +2675,7 @@ export default function KdoZnaApp() {
               if (filtered.length === 0) {
                 return (
                   <div className="bg-white rounded-2xl border border-zinc-200 p-8 text-center text-sm text-zinc-500">
-                    Za izbrani kraj trenutno ni objavljenih povpraševanj.
+                    Trenutno ni objavljenih povpraševanj.
                   </div>
                 );
               }
@@ -2981,10 +2689,10 @@ export default function KdoZnaApp() {
                 return (
                   <div key={req.id} className="bg-white rounded-2xl border border-zinc-200 p-5 space-y-3">
                     <div>
-                      <div className="flex items-center gap-2 text-xs text-zinc-500 mb-1">
-                        <span className="font-semibold text-[#235d39]">{req.category}</span>
+                      <div className="flex items-center gap-1.5 text-xs text-zinc-500 mb-0.5">
+                        <span className="font-medium text-[#235d39]">{req.category}</span>
                         <span>•</span>
-                        <span className="font-medium text-zinc-700">{req.city}</span>
+                        <span>{req.city}</span>
                         <span>•</span>
                         <UserBadge profile={req.author} />
                       </div>
@@ -2993,75 +2701,62 @@ export default function KdoZnaApp() {
                     </div>
 
                     {myOffer ? (
-                      <div className="p-3.5 rounded-xl bg-zinc-50 border border-zinc-200 text-sm space-y-2.5">
+                      <div className="p-3 rounded-xl bg-zinc-50 border border-zinc-200 text-sm space-y-2">
                         <div className="flex items-center justify-between gap-2">
-                          <span className="font-medium">
+                          <span className="font-medium text-xs sm:text-sm">
                             {myOffer.status === 'accepted'
-                              ? req.status === 'completed'
-                                ? `✓ Projekt zaključen (${myOffer.price} €)`
-                                : `🎉 Stranka vas je izbrala! (${myOffer.price} €)`
-                              : `✓ Oddana ponudba: ${myOffer.price} € (${myOffer.availability})`}
+                              ? `Izbrani ste! (${myOffer.price} €)`
+                              : `Oddana ponudba: ${myOffer.price} €`}
                           </span>
 
                           {myOffer.status === 'pending' && (
                             <button
                               type="button"
                               onClick={() => handleDeleteOffer(myOffer.id)}
-                              className="inline-flex items-center gap-1 text-xs font-medium text-red-600 hover:text-red-700 hover:underline"
+                              className="text-xs font-medium text-red-600 hover:underline"
                             >
-                              <Trash2 className="w-3.5 h-3.5" /> Umakni ponudbo
+                              Umakni
                             </button>
                           )}
                         </div>
 
                         {myOffer.status === 'accepted' && req.author && (
                           <>
-                            <ContactInfoBar profile={req.author} label="Kontakt stranke" />
-
-                            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                              {req.status === 'completed' ? (
-                                !alreadyReviewed ? (
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      setReviewModal({
-                                        requestId: req.id,
-                                        targetUser: req.author!,
-                                        isContractor: false,
-                                      })
-                                    }
-                                    className="px-3 py-1.5 rounded-lg bg-amber-500 text-white text-xs font-medium hover:bg-amber-600"
-                                  >
-                                    Oceni stranko
-                                  </button>
-                                ) : (
-                                  <span className="text-xs text-zinc-500 font-medium">Ocena oddana ✓</span>
-                                )
-                              ) : (
-                                <span className="text-[11px] text-zinc-500">
-                                  Ocenjevanje bo na voljo, ko stranka zaključi projekt.
-                                </span>
-                              )}
-                            </div>
+                            <ContactInfoBar profile={req.author} />
+                            {req.status === 'completed' && !alreadyReviewed && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setReviewModal({
+                                    requestId: req.id,
+                                    targetUser: req.author!,
+                                    isContractor: false,
+                                  })
+                                }
+                                className="px-3 py-1.5 rounded-xl bg-amber-500 text-white text-xs font-medium hover:bg-amber-600"
+                              >
+                                Oceni stranko
+                              </button>
+                            )}
                           </>
                         )}
                       </div>
                     ) : req.status === 'open' ? (
                       offeringRequestId === req.id ? (
-                        <div className="pt-3 border-t border-zinc-100 space-y-3">
-                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div className="pt-3 border-t border-zinc-100 space-y-2.5">
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                             <input
                               type="number"
                               value={offerPrice}
                               onChange={(e) => setOfferPrice(e.target.value)}
-                              placeholder="Okvirna cena v € (npr. 80)"
+                              placeholder="Cena v €"
                               className="px-3 py-2 rounded-xl border border-zinc-200 text-sm"
                             />
                             <input
                               type="text"
                               value={offerAvailability}
                               onChange={(e) => setOfferAvailability(e.target.value)}
-                              placeholder="Možen termin (npr. V četrtek ob 10h)"
+                              placeholder="Termin"
                               className="px-3 py-2 rounded-xl border border-zinc-200 text-sm"
                             />
                           </div>
@@ -3069,7 +2764,7 @@ export default function KdoZnaApp() {
                             rows={2}
                             value={offerMessage}
                             onChange={(e) => setOfferMessage(e.target.value)}
-                            placeholder="Opis ponudbe, kaj je vključeno v ceno..."
+                            placeholder="Opis ponudbe..."
                             className="w-full px-3 py-2 rounded-xl border border-zinc-200 text-sm"
                           />
                           <div className="flex gap-2">
@@ -3077,14 +2772,14 @@ export default function KdoZnaApp() {
                               type="button"
                               onClick={() => handleSubmitOffer(req)}
                               disabled={submittingOffer || !offerPrice || !offerMessage.trim()}
-                              className="px-4 py-2 rounded-xl bg-[#235d39] text-white text-sm font-medium hover:bg-[#1b482c]"
+                              className="px-4 py-2 rounded-xl bg-[#235d39] text-white text-xs sm:text-sm font-medium hover:bg-[#1b482c]"
                             >
-                              {submittingOffer ? 'Pošiljam...' : 'Pošlji ponudbo stranki'}
+                              {submittingOffer ? 'Pošiljam...' : 'Pošlji ponudbo'}
                             </button>
                             <button
                               type="button"
                               onClick={() => setOfferingRequestId(null)}
-                              className="px-3 py-2 rounded-xl border border-zinc-200 text-sm"
+                              className="px-3 py-2 rounded-xl border border-zinc-200 text-xs sm:text-sm"
                             >
                               Prekliči
                             </button>
@@ -3094,13 +2789,13 @@ export default function KdoZnaApp() {
                         <button
                           type="button"
                           onClick={() => { setOfferingRequestId(req.id); setOfferPrice(''); setOfferMessage(''); }}
-                          className="px-4 py-2 rounded-xl bg-[#235d39] text-white text-sm font-medium hover:bg-[#1b482c]"
+                          className="px-4 py-2 rounded-xl bg-[#235d39] text-white text-xs sm:text-sm font-medium hover:bg-[#1b482c]"
                         >
                           Oddaj ponudbo
                         </button>
                       )
                     ) : (
-                      <span className="text-xs text-zinc-400">Povpraševanje je že oddano ali zaključeno.</span>
+                      <span className="text-xs text-zinc-400">Oddano.</span>
                     )}
                   </div>
                 );
@@ -3109,15 +2804,10 @@ export default function KdoZnaApp() {
           </div>
         )}
 
-        {/* ZAVIHEK: SEZNAM MOJSTROV (REGISTRIRANA PODJETJA Z VSEMI PODATKI + TESTNA BREZ KONTAKTOV IN KONTAKTNE OSEBE) */}
+        {/* 7. ZAVIHEK: SEZNAM MOJSTROV */}
         {activeTab === 'contractors_list' && currentUser && (
           <div className="space-y-4">
-            <div>
-              <h1 className="text-xl font-bold">Seznam mojstrov</h1>
-              <p className="text-sm text-zinc-500">
-                Podjetja in samostojni podjetniki (s.p. / d.o.o.) po Sloveniji.
-              </p>
-            </div>
+            <h1 className="text-xl font-bold">Seznam mojstrov</h1>
 
             <CityFilterBar showSearch showCategories />
 
@@ -3135,7 +2825,7 @@ export default function KdoZnaApp() {
               if (contractors.length === 0) {
                 return (
                   <div className="bg-white rounded-2xl border border-zinc-200 p-8 text-center text-sm text-zinc-500">
-                    Za izbrani filter trenutno ni najdenih podjetij.
+                    Ni najdenih podjetij.
                   </div>
                 );
               }
@@ -3171,7 +2861,7 @@ export default function KdoZnaApp() {
                                   <CheckCircle2 className="w-3 h-3" /> Registriran
                                 </span>
                               ) : (
-                                <span className="inline-flex items-center gap-1 text-[11px] font-medium text-zinc-500 bg-zinc-100 px-2 py-0.5 rounded-full">
+                                <span className="text-[11px] font-medium text-zinc-500 bg-zinc-100 px-2 py-0.5 rounded-full">
                                   Še ni registriran
                                 </span>
                               )}
@@ -3184,26 +2874,16 @@ export default function KdoZnaApp() {
                               )}
                             </div>
 
-                            <div className="text-xs text-zinc-500 flex flex-wrap items-center gap-2 mt-1">
-                              <span className="inline-flex items-center gap-1">
-                                <MapPin className="w-3.5 h-3.5 text-amber-600" /> {contractor.city}
-                              </span>
+                            <div className="text-xs text-zinc-500 flex flex-wrap items-center gap-1.5 mt-1">
+                              <span>{contractor.city}</span>
                               {isRegistered && contractor.company_name && contractor.full_name && (
                                 <>
                                   <span>•</span>
-                                  <span>Kontaktna oseba: {contractor.full_name}</span>
+                                  <span>{contractor.full_name}</span>
                                 </>
                               )}
                             </div>
                           </div>
-
-                          <button
-                            type="button"
-                            onClick={() => setViewedProfileId(contractor.id)}
-                            className="text-xs font-medium text-[#235d39] hover:underline shrink-0"
-                          >
-                            Podrobnosti →
-                          </button>
                         </div>
 
                         {contractor.bio && (
@@ -3215,7 +2895,7 @@ export default function KdoZnaApp() {
                             {contractor.skills.map((skill, idx) => (
                               <span
                                 key={idx}
-                                className="px-2.5 py-1 rounded-lg bg-amber-50 text-amber-900 text-xs font-medium"
+                                className="px-2.5 py-0.5 rounded-lg bg-amber-50 text-amber-900 text-xs font-medium"
                               >
                                 {skill}
                               </span>
@@ -3224,7 +2904,7 @@ export default function KdoZnaApp() {
                         )}
 
                         {isRegistered && (
-                          <ContactInfoBar profile={contractor} label="Kontakt" />
+                          <ContactInfoBar profile={contractor} />
                         )}
                       </div>
                     );
@@ -3235,21 +2915,21 @@ export default function KdoZnaApp() {
           </div>
         )}
 
-        {/* 5. ZAVIHEK: MOJ RAČUN */}
+        {/* 8. ZAVIHEK: MOJ RAČUN */}
         {activeTab === 'profile' && currentUser && (
-          <div className="space-y-6">
+          <div className="space-y-4">
             <div className="flex items-center justify-between">
               <h1 className="text-xl font-bold">Moj račun</h1>
               <button
                 onClick={() => setViewedProfileId(currentUser.id)}
-                className="text-sm text-[#235d39] font-medium hover:underline"
+                className="text-xs sm:text-sm text-[#235d39] font-medium hover:underline"
               >
-                Poglej javni profil →
+                Javni profil →
               </button>
             </div>
 
             <form onSubmit={handleSaveProfile} className="bg-white rounded-2xl border border-zinc-200 p-5 space-y-4">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 <div>
                   <label className="block text-xs font-medium text-zinc-500 mb-1">Ime in priimek</label>
                   <input
@@ -3263,7 +2943,7 @@ export default function KdoZnaApp() {
 
                 {currentUser.role === 'contractor' && (
                   <div>
-                    <label className="block text-xs font-medium text-zinc-500 mb-1">Naziv podjetja / s.p.</label>
+                    <label className="block text-xs font-medium text-zinc-500 mb-1">Podjetje / s.p.</label>
                     <input
                       type="text"
                       required
@@ -3275,7 +2955,7 @@ export default function KdoZnaApp() {
                 )}
 
                 <div>
-                  <label className="block text-xs font-medium text-zinc-500 mb-1">Kraj / Občina</label>
+                  <label className="block text-xs font-medium text-zinc-500 mb-1">Kraj</label>
                   <select
                     value={editCity}
                     onChange={(e) => setEditCity(e.target.value)}
@@ -3288,11 +2968,7 @@ export default function KdoZnaApp() {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-medium text-zinc-500 mb-1">
-                    {currentUser.role === 'contractor'
-                      ? 'Telefonska številka (vidna v imeniku mojstrov in ob ponudbah)'
-                      : 'Telefonska številka (vidna le ob oddaji ponudbe)'}
-                  </label>
+                  <label className="block text-xs font-medium text-zinc-500 mb-1">Telefon</label>
                   <input
                     type="text"
                     value={editPhone}
@@ -3304,10 +2980,8 @@ export default function KdoZnaApp() {
               </div>
 
               {currentUser.role === 'contractor' && (
-                <div className="space-y-2 pt-1">
-                  <label className="block text-xs font-medium text-zinc-700">
-                    Kategorije del, ki jih opravljate (izberite eno ali več):
-                  </label>
+                <div className="space-y-2">
+                  <label className="block text-xs font-medium text-zinc-500">Kategorije storitev</label>
                   <div className="flex flex-wrap gap-1.5">
                     {SERVICE_CATEGORIES.map((cat) => {
                       const selected = editCategories.includes(cat);
@@ -3331,40 +3005,36 @@ export default function KdoZnaApp() {
               )}
 
               <div>
-                <label className="block text-xs font-medium text-zinc-500 mb-1">Kratka predstavitev (Bio)</label>
+                <label className="block text-xs font-medium text-zinc-500 mb-1">Predstavitev</label>
                 <textarea
                   rows={3}
                   value={editBio}
                   onChange={(e) => setEditBio(e.target.value)}
-                  placeholder="Opišite svoje izkušnje, orodje, ki ga imate doma, ali storitve..."
                   className="w-full px-3 py-2 rounded-xl border border-zinc-200 text-sm"
                 />
               </div>
 
               <div>
                 <label className="block text-xs font-medium text-zinc-500 mb-1">
-                  {currentUser.role === 'contractor'
-                    ? 'Dodatne specializacije / oprema (ločeno z vejico, opcijsko)'
-                    : 'Veščine / Orodje (ločeno z vejico)'}
+                  {currentUser.role === 'contractor' ? 'Dodatne specializacije (vejica)' : 'Veščine in orodje (vejica)'}
                 </label>
                 <input
                   type="text"
                   value={editSkills}
                   onChange={(e) => setEditSkills(e.target.value)}
-                  placeholder="npr. Sestavljanje pohištva, Košnja, Akumulatorski vrtalnik"
                   className="w-full px-3 py-2 rounded-xl border border-zinc-200 text-sm"
                 />
               </div>
 
               {currentUser.role === 'user' && (
-                <label className="flex items-center gap-2.5 pt-2 cursor-pointer">
+                <label className="flex items-center gap-2.5 pt-1 cursor-pointer">
                   <input
                     type="checkbox"
                     checked={editNeighborAvailable}
                     onChange={(e) => setEditNeighborAvailable(e.target.checked)}
                     className="rounded border-zinc-300 text-[#235d39] focus:ring-[#235d39]"
                   />
-                  <span className="text-sm text-zinc-700">Želim prejemati prošnje za medsosedsko pomoč v bližini</span>
+                  <span className="text-sm text-zinc-700">Prejemaj prošnje za medsosedsko pomoč</span>
                 </label>
               )}
 
@@ -3373,7 +3043,7 @@ export default function KdoZnaApp() {
                 disabled={savingProfile}
                 className="px-5 py-2.5 rounded-xl bg-[#235d39] text-white text-sm font-medium hover:bg-[#1b482c]"
               >
-                {savingProfile ? 'Shranjujem...' : 'Shrani spremembe'}
+                {savingProfile ? 'Shranjujem...' : 'Shrani'}
               </button>
             </form>
           </div>
@@ -3386,7 +3056,7 @@ export default function KdoZnaApp() {
           <div className="bg-white rounded-2xl max-w-md w-full p-6 space-y-4 shadow-xl max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between">
               <h2 className="text-lg font-bold">
-                {authMode === 'login' ? 'Prijava v kdo zna?' : 'Ustvari nov račun'}
+                {authMode === 'login' ? 'Prijava' : 'Registracija'}
               </h2>
               <button onClick={() => setShowAuthModal(false)} className="text-zinc-400 hover:text-zinc-600">
                 <X className="w-5 h-5" />
@@ -3426,8 +3096,7 @@ export default function KdoZnaApp() {
                       }`}
                     >
                       <User className="w-4 h-4 mb-1 text-[#235d39]" />
-                      Fizična oseba<br />
-                      <span className="font-normal text-zinc-500">Naročnik & Sosed</span>
+                      Fizična oseba
                     </button>
                     <button
                       type="button"
@@ -3437,8 +3106,7 @@ export default function KdoZnaApp() {
                       }`}
                     >
                       <HardHat className="w-4 h-4 mb-1 text-amber-600" />
-                      Podjetje / s.p.<br />
-                      <span className="font-normal text-zinc-500">Izvajalec storitev</span>
+                      Podjetje / s.p.
                     </button>
                   </div>
 
@@ -3459,7 +3127,7 @@ export default function KdoZnaApp() {
                           required
                           value={regCompany}
                           onChange={(e) => setRegCompany(e.target.value)}
-                          placeholder="Naziv podjetja / s.p."
+                          placeholder="Naziv podjetja"
                           className="px-3 py-2 rounded-xl border border-zinc-200 text-sm"
                         />
                         <input
@@ -3467,34 +3135,29 @@ export default function KdoZnaApp() {
                           required
                           value={regTaxId}
                           onChange={(e) => setRegTaxId(e.target.value)}
-                          placeholder="Davčna št. (npr. 12345678)"
+                          placeholder="Davčna št."
                           className="px-3 py-2 rounded-xl border border-zinc-200 text-sm"
                         />
                       </div>
 
-                      <div className="space-y-1.5 pt-1">
-                        <label className="block text-xs font-medium text-zinc-700">
-                          Kategorije storitev (izberite eno ali več):
-                        </label>
-                        <div className="flex flex-wrap gap-1.5 max-h-36 overflow-y-auto p-2 rounded-xl border border-zinc-200 bg-zinc-50/60">
-                          {SERVICE_CATEGORIES.map((cat) => {
-                            const selected = regCategories.includes(cat);
-                            return (
-                              <button
-                                key={cat}
-                                type="button"
-                                onClick={() => toggleCategorySelection(cat, regCategories, setRegCategories)}
-                                className={`px-2.5 py-1 rounded-lg text-[11px] font-medium border transition ${
-                                  selected
-                                    ? 'bg-[#235d39] text-white border-[#235d39]'
-                                    : 'bg-white text-zinc-700 border-zinc-200 hover:border-zinc-300'
-                                }`}
-                              >
-                                {selected ? `✓ ${cat}` : cat}
-                              </button>
-                            );
-                          })}
-                        </div>
+                      <div className="flex flex-wrap gap-1.5 max-h-36 overflow-y-auto p-2 rounded-xl border border-zinc-200 bg-zinc-50/60">
+                        {SERVICE_CATEGORIES.map((cat) => {
+                          const selected = regCategories.includes(cat);
+                          return (
+                            <button
+                              key={cat}
+                              type="button"
+                              onClick={() => toggleCategorySelection(cat, regCategories, setRegCategories)}
+                              className={`px-2.5 py-1 rounded-lg text-[11px] font-medium border transition ${
+                                selected
+                                  ? 'bg-[#235d39] text-white border-[#235d39]'
+                                  : 'bg-white text-zinc-700 border-zinc-200 hover:border-zinc-300'
+                              }`}
+                            >
+                              {selected ? `✓ ${cat}` : cat}
+                            </button>
+                          );
+                        })}
                       </div>
                     </>
                   )}
@@ -3513,7 +3176,7 @@ export default function KdoZnaApp() {
                       type="text"
                       value={regPhone}
                       onChange={(e) => setRegPhone(e.target.value)}
-                      placeholder="Telefon (opcijsko)"
+                      placeholder="Telefon"
                       className="px-3 py-2 rounded-xl border border-zinc-200 text-sm"
                     />
                   </div>
@@ -3525,7 +3188,7 @@ export default function KdoZnaApp() {
                 required
                 value={authEmail}
                 onChange={(e) => setAuthEmail(e.target.value)}
-                placeholder="E-poštni naslov"
+                placeholder="E-pošta"
                 className="w-full px-3 py-2 rounded-xl border border-zinc-200 text-sm"
               />
               <input
@@ -3534,7 +3197,7 @@ export default function KdoZnaApp() {
                 minLength={6}
                 value={authPassword}
                 onChange={(e) => setAuthPassword(e.target.value)}
-                placeholder="Geslo (najmanj 6 znakov)"
+                placeholder="Geslo"
                 className="w-full px-3 py-2 rounded-xl border border-zinc-200 text-sm"
               />
 
@@ -3548,8 +3211,8 @@ export default function KdoZnaApp() {
                   />
                   <span>
                     {regRole === 'user'
-                      ? 'Strinjam se s pogoji uporabe in potrjujem, da bom sosedsko pomoč opravljal izključno brezplačno kot medsebojno uslugo.'
-                      : 'Potrjujem, da imam registrirano dejavnost (s.p. / d.o.o.) za opravljanje navedenih storitev.'}
+                      ? 'Strinjam se s pogoji uporabe in brezplačno medsosedsko pomočjo.'
+                      : 'Potrjujem registrirano dejavnost za opravljanje storitev.'}
                   </span>
                 </label>
               )}
@@ -3559,7 +3222,7 @@ export default function KdoZnaApp() {
                 disabled={authSubmitting}
                 className="w-full py-2.5 rounded-xl bg-[#235d39] text-white text-sm font-medium hover:bg-[#1b482c]"
               >
-                {authSubmitting ? 'Prosim počakajte...' : authMode === 'login' ? 'Prijavi se' : 'Dokončaj registracijo'}
+                {authSubmitting ? 'Počakajte...' : authMode === 'login' ? 'Prijavi se' : 'Registriraj se'}
               </button>
             </form>
           </div>
@@ -3580,7 +3243,7 @@ export default function KdoZnaApp() {
                 <div>
                   <div className="flex items-center gap-2">
                     <span className="text-xs font-semibold uppercase tracking-wider text-[#235d39]">
-                      {prof.role === 'contractor' ? 'Podjetje / s.p.' : 'Član skupnosti'}
+                      {prof.role === 'contractor' ? 'Podjetje / s.p.' : 'Član'}
                     </span>
                     {prof.role === 'contractor' && (
                       isRegistered ? (
@@ -3588,7 +3251,7 @@ export default function KdoZnaApp() {
                           <CheckCircle2 className="w-3 h-3" /> Registriran
                         </span>
                       ) : (
-                        <span className="inline-flex items-center gap-1 text-[11px] font-medium text-zinc-500 bg-zinc-100 px-2 py-0.5 rounded-full">
+                        <span className="text-[11px] font-medium text-zinc-500 bg-zinc-100 px-2 py-0.5 rounded-full">
                           Še ni registriran
                         </span>
                       )
@@ -3598,7 +3261,7 @@ export default function KdoZnaApp() {
                     {prof.role === 'contractor' && prof.company_name ? prof.company_name : prof.full_name}
                   </h2>
                   <p className="text-xs text-zinc-500 mt-0.5">
-                    {prof.city} {isRegistered && prof.role === 'contractor' && prof.full_name ? `• Kontaktna oseba: ${prof.full_name}` : ''}
+                    {prof.city} {isRegistered && prof.role === 'contractor' && prof.full_name ? `• ${prof.full_name}` : ''}
                   </p>
                 </div>
                 <button onClick={() => setViewedProfileId(null)} className="text-zinc-400 hover:text-zinc-600">
@@ -3607,17 +3270,15 @@ export default function KdoZnaApp() {
               </div>
 
               {isRegistered && (
-                <div className="flex items-center gap-4 p-3.5 rounded-xl bg-zinc-50 border border-zinc-100">
-                  <div className="flex items-center gap-1.5">
-                    <Star className="w-5 h-5 fill-amber-400 text-amber-400" />
-                    <span className="text-lg font-bold">{stats.avg || 'Brez ocen'}</span>
-                    <span className="text-xs text-zinc-500">({stats.count} mnenj)</span>
-                  </div>
+                <div className="flex items-center gap-2 p-3 rounded-xl bg-zinc-50 border border-zinc-100 text-sm">
+                  <Star className="w-4 h-4 fill-amber-400 text-amber-400" />
+                  <span className="font-bold">{stats.avg || 'Brez ocen'}</span>
+                  <span className="text-xs text-zinc-500">({stats.count})</span>
                 </div>
               )}
 
               {isRegistered && prof.role === 'contractor' && (
-                <ContactInfoBar profile={prof} label="Kontakt" />
+                <ContactInfoBar profile={prof} />
               )}
 
               {prof.bio && <p className="text-sm text-zinc-700">{prof.bio}</p>}
@@ -3627,7 +3288,7 @@ export default function KdoZnaApp() {
                   {prof.skills.map((s, idx) => (
                     <span
                       key={idx}
-                      className={`px-2.5 py-1 rounded-lg text-xs font-medium ${
+                      className={`px-2.5 py-0.5 rounded-lg text-xs font-medium ${
                         prof.role === 'contractor'
                           ? 'bg-amber-50 text-amber-900'
                           : 'bg-zinc-100 text-zinc-700'
@@ -3639,17 +3300,13 @@ export default function KdoZnaApp() {
                 </div>
               )}
 
-              {!isRegistered && prof.role === 'contractor' && (
-                <div className="p-3.5 rounded-xl bg-zinc-50 border border-zinc-200/80 text-xs text-zinc-600">
-                  To podjetje še nima aktivnega računa na platformi <strong>kdo zna?</strong>. Ko se registrira, bo lahko neposredno oddajalo ponudbe na vaša povpraševanja.
-                </div>
-              )}
-
               {isRegistered && (
-                <div className="pt-3 border-t border-zinc-100 space-y-3">
-                  <h3 className="text-sm font-bold">Prejeta mnenja ({stats.count})</h3>
+                <div className="pt-3 border-t border-zinc-100 space-y-2.5">
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-zinc-400">
+                    Mnenja ({stats.count})
+                  </h3>
                   {stats.reviews.length === 0 ? (
-                    <p className="text-xs text-zinc-500">Uporabnik še nima prejetih ocen.</p>
+                    <p className="text-xs text-zinc-400">Še brez ocen.</p>
                   ) : (
                     stats.reviews.map((rev) => (
                       <div key={rev.id} className="p-3 rounded-xl border border-zinc-100 bg-zinc-50/50 text-xs space-y-1">
@@ -3664,7 +3321,7 @@ export default function KdoZnaApp() {
                             ))}
                           </div>
                         )}
-                        {rev.comment && <p className="text-zinc-600 pt-1">{rev.comment}</p>}
+                        {rev.comment && <p className="text-zinc-600 pt-0.5">{rev.comment}</p>}
                       </div>
                     ))
                   )}
@@ -3686,10 +3343,10 @@ export default function KdoZnaApp() {
               </button>
             </div>
             <p className="text-sm text-zinc-600">
-              Kako ste bili zadovoljni z uporabnikom <strong>{reviewModal.targetUser.company_name || reviewModal.targetUser.full_name}</strong>?
+              <strong>{reviewModal.targetUser.company_name || reviewModal.targetUser.full_name}</strong>
             </p>
 
-            <div className="flex gap-2 justify-center py-2">
+            <div className="flex gap-2 justify-center py-1">
               {[1, 2, 3, 4, 5].map((star) => (
                 <button
                   key={star}
@@ -3697,7 +3354,7 @@ export default function KdoZnaApp() {
                   onClick={() => setReviewRating(star)}
                   className="p-1"
                 >
-                  <Star className={`w-8 h-8 ${star <= reviewRating ? 'fill-amber-400 text-amber-400' : 'text-zinc-300'}`} />
+                  <Star className={`w-7 h-7 ${star <= reviewRating ? 'fill-amber-400 text-amber-400' : 'text-zinc-300'}`} />
                 </button>
               ))}
             </div>
@@ -3715,7 +3372,7 @@ export default function KdoZnaApp() {
                     onClick={() =>
                       setReviewTags(active ? reviewTags.filter((t) => t !== tag) : [...reviewTags, tag])
                     }
-                    className={`px-2.5 py-1 rounded-lg text-xs border transition ${
+                    className={`px-2.5 py-1 rounded-xl text-xs border transition ${
                       active ? 'bg-[#235d39] text-white border-[#235d39]' : 'border-zinc-200 text-zinc-600'
                     }`}
                   >
@@ -3730,7 +3387,7 @@ export default function KdoZnaApp() {
               required
               value={reviewComment}
               onChange={(e) => setReviewComment(e.target.value)}
-              placeholder="Kratek komentar za ostale uporabnike..."
+              placeholder="Kratek komentar..."
               className="w-full px-3 py-2 rounded-xl border border-zinc-200 text-sm"
             />
 

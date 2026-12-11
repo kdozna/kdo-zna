@@ -58,6 +58,142 @@ function projectToSimpleMaps(lat: number, lon: number): { x: number; y: number }
   return { x: Number(x.toFixed(1)), y: Number(y.toFixed(1)) };
 }
 
+// KOMPONENTA: ISKALNI SPUDSTNI MENI ZA IZBIRO KRAJA (filtrira ob vnosu npr. "N" -> Novo mesto, Nova Gorica)
+function CitySearchSelect({
+  value,
+  onChange,
+  includeAllOption = false,
+  allLabel = 'Vsi kraji',
+  showPinIcon = false,
+  className = '',
+}: {
+  value: string;
+  onChange: (val: string) => void;
+  includeAllOption?: boolean;
+  allLabel?: string;
+  showPinIcon?: boolean;
+  className?: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState('');
+  const wrapperRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    function handleOutside(e: MouseEvent) {
+      if (wrapperRef.current && !wrapperRef.current.contains(e.target as Node)) {
+        setOpen(false);
+        setQuery('');
+      }
+    }
+    document.addEventListener('mousedown', handleOutside);
+    return () => document.removeEventListener('mousedown', handleOutside);
+  }, []);
+
+  const q = query.trim().toLowerCase();
+  const matchingCities = SLOVENIAN_CITIES.filter((c) => c.toLowerCase().includes(q)).sort((a, b) => {
+    if (!q) return 0;
+    const aStarts = a.toLowerCase().startsWith(q) ? 0 : 1;
+    const bStarts = b.toLowerCase().startsWith(q) ? 0 : 1;
+    return aStarts - bStarts || a.localeCompare(b, 'sl');
+  });
+
+  const displayLabel = value === 'ALL' ? allLabel : value;
+
+  return (
+    <div ref={wrapperRef} className={`relative ${className}`}>
+      <div
+        onClick={() => {
+          setOpen(true);
+          setQuery('');
+          setTimeout(() => inputRef.current?.focus(), 0);
+        }}
+        className="flex items-center justify-between gap-1.5 px-3 py-2 rounded-xl border border-zinc-200 bg-white text-sm text-zinc-800 cursor-pointer hover:border-zinc-300 transition"
+      >
+        <div className="flex items-center gap-1.5 flex-1 min-w-0">
+          {showPinIcon && <MapPin className="w-4 h-4 text-[#235d39] shrink-0" />}
+          {open ? (
+            <input
+              ref={inputRef}
+              type="text"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  if (matchingCities.length > 0) {
+                    onChange(matchingCities[0]);
+                    setOpen(false);
+                    setQuery('');
+                  } else if (includeAllOption && allLabel.toLowerCase().includes(q)) {
+                    onChange('ALL');
+                    setOpen(false);
+                    setQuery('');
+                  }
+                } else if (e.key === 'Escape') {
+                  setOpen(false);
+                  setQuery('');
+                }
+              }}
+              placeholder={displayLabel}
+              className="w-full bg-transparent border-0 p-0 text-sm font-medium text-zinc-900 placeholder:text-zinc-400 focus:ring-0 focus:outline-none"
+            />
+          ) : (
+            <span className="font-medium truncate">{displayLabel}</span>
+          )}
+        </div>
+        <ChevronDown className="w-3.5 h-3.5 text-zinc-400 shrink-0" />
+      </div>
+
+      {open && (
+        <div className="absolute left-0 mt-1.5 w-full min-w-[200px] max-h-56 overflow-y-auto bg-white rounded-xl border border-zinc-200 shadow-lg z-50 py-1">
+          {includeAllOption && (!q || allLabel.toLowerCase().includes(q)) && (
+            <button
+              type="button"
+              onClick={() => {
+                onChange('ALL');
+                setOpen(false);
+                setQuery('');
+              }}
+              className={`w-full px-3 py-2 text-left text-xs sm:text-sm flex items-center justify-between hover:bg-zinc-50 ${
+                value === 'ALL' ? 'font-semibold text-[#235d39] bg-[#235d39]/5' : 'text-zinc-700'
+              }`}
+            >
+              <span>{allLabel}</span>
+              {value === 'ALL' && <Check className="w-3.5 h-3.5 text-[#235d39]" />}
+            </button>
+          )}
+
+          {matchingCities.length === 0 ? (
+            <div className="px-3 py-2.5 text-xs text-zinc-400">Ni najdenih krajev.</div>
+          ) : (
+            matchingCities.map((c) => {
+              const isSelected = value === c;
+              return (
+                <button
+                  key={c}
+                  type="button"
+                  onClick={() => {
+                    onChange(c);
+                    setOpen(false);
+                    setQuery('');
+                  }}
+                  className={`w-full px-3 py-2 text-left text-xs sm:text-sm flex items-center justify-between hover:bg-zinc-50 ${
+                    isSelected ? 'font-semibold text-[#235d39] bg-[#235d39]/5' : 'text-zinc-700'
+                  }`}
+                >
+                  <span>{c}</span>
+                  {isSelected && <Check className="w-3.5 h-3.5 text-[#235d39]" />}
+                </button>
+              );
+            })
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
 interface Profile {
   id: string;
   email: string;
@@ -1175,13 +1311,11 @@ export default function KdoZnaApp() {
     }
   }
 
-  // KOMPAKTEN PRIKAZ TEHNIČNEGA NAČRTA
   function AIPlanDetails({ plan, copyKey }: { plan: AIAnalysis; copyKey?: string }) {
     const isCopied = copyKey ? copiedId === copyKey : false;
 
     return (
       <div className="space-y-4 text-sm">
-        {/* ENA TANKA INFORMACIJSKA VRSTICA ZA ZAHTEVNOST IN ČAS */}
         <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl bg-zinc-50 border border-zinc-100 text-xs text-zinc-700">
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1 font-medium">
             <span className="inline-flex items-center gap-1.5">
@@ -1335,24 +1469,21 @@ export default function KdoZnaApp() {
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-2 text-sm text-zinc-600 flex-1 min-w-[200px]">
             <div className="flex items-center gap-1.5">
-              <Filter className="w-4 h-4 text-zinc-400" />
-              <select
+              <Filter className="w-4 h-4 text-zinc-400 shrink-0" />
+              <CitySearchSelect
                 value={cityFilter}
-                onChange={(e) => setCityFilter(e.target.value)}
-                className="px-2.5 py-1.5 rounded-xl border border-zinc-200 text-xs sm:text-sm font-medium text-zinc-900 bg-zinc-50 focus:ring-0"
-              >
-                <option value="ALL">Vsi kraji</option>
-                {SLOVENIAN_CITIES.map((c) => (
-                  <option key={c} value={c}>{c}</option>
-                ))}
-              </select>
+                onChange={setCityFilter}
+                includeAllOption
+                allLabel="Vsi kraji"
+                className="min-w-[155px]"
+              />
             </div>
 
             {showCategories && (
               <select
                 value={categoryFilter}
                 onChange={(e) => setCategoryFilter(e.target.value)}
-                className="px-2.5 py-1.5 rounded-xl border border-zinc-200 text-xs sm:text-sm font-medium text-zinc-900 bg-zinc-50 focus:ring-0"
+                className="px-2.5 py-2 rounded-xl border border-zinc-200 text-xs sm:text-sm font-medium text-zinc-900 bg-white focus:ring-0"
               >
                 <option value="ALL">Vse kategorije</option>
                 {SERVICE_CATEGORIES.map((cat) => (
@@ -1389,7 +1520,7 @@ export default function KdoZnaApp() {
     );
   }
 
-  // MINIMALISTIČEN ZEMLJEVID SLOVENIJE (VSI KRAJI Z MOJSTRI ALI SOSEDI, BREZ ODVEČNE LEGENDE)
+  // ZEMLJEVID SLOVENIJE: PRIKAŽE KROGCE ZA VSE KRAJE, IME PA SAMO ZA IZBRANI KRAJ
   function SloveniaCommunityMap() {
     const profilesList = Object.values(allProfiles);
     const allContractorsList = getCombinedContractors();
@@ -1415,6 +1546,11 @@ export default function KdoZnaApp() {
 
     const getRadius = (count: number) => Math.min(34, 15 + Math.sqrt(count) * 6.5);
 
+    // Če izbrani kraj nima nobenega krogca, vseeno pokažemo njegovo točko in ime na zemljevidu
+    const selectedStats = cityStats[city] || { neighbors: 0, contractors: 0 };
+    const selectedHasCircles = selectedStats.neighbors > 0 || selectedStats.contractors > 0;
+    const selectedGps = CITY_GPS[city];
+
     return (
       <div className="bg-white rounded-2xl border border-zinc-200 p-4 sm:p-5 space-y-3 shadow-xs">
         <p className="text-center text-sm sm:text-base font-semibold text-zinc-800">
@@ -1439,6 +1575,7 @@ export default function KdoZnaApp() {
               opacity="0.30"
             />
 
+            {/* Krogci za vse kraje, kjer imamo mojstre ali sosede */}
             {Object.entries(CITY_GPS).map(([cityName, gps]) => {
               const stats = cityStats[cityName] || { neighbors: 0, contractors: 0 };
               const hasNeighbors = stats.neighbors > 0;
@@ -1508,19 +1645,43 @@ export default function KdoZnaApp() {
                     </g>
                   )}
 
-                  <text
-                    x={coords.x}
-                    y={coords.y + Math.max(nRadius, cRadius, 10) + 17}
-                    textAnchor="middle"
-                    fill={isSelected ? '#235d39' : '#27272a'}
-                    fontSize={isSelected ? '15.5' : '13.5'}
-                    fontWeight="700"
-                  >
-                    {cityName}
-                  </text>
+                  {/* Ime kraja se prikaže SAMO za izbrani kraj */}
+                  {isSelected && (
+                    <text
+                      x={coords.x}
+                      y={coords.y + Math.max(nRadius, cRadius, 10) + 18}
+                      textAnchor="middle"
+                      fill="#18181b"
+                      fontSize="16"
+                      fontWeight="700"
+                    >
+                      {cityName}
+                    </text>
+                  )}
                 </g>
               );
             })}
+
+            {/* Če izbrani kraj nima nobenega krogca, vseeno prikaži njegovo oznako in ime */}
+            {!selectedHasCircles && selectedGps && (() => {
+              const coords = projectToSimpleMaps(selectedGps.lat, selectedGps.lon);
+              return (
+                <g>
+                  <circle cx={coords.x} cy={coords.y} r="15" fill="#235d39" fillOpacity="0.18" />
+                  <circle cx={coords.x} cy={coords.y} r="7" fill="#235d39" stroke="#ffffff" strokeWidth="2.5" />
+                  <text
+                    x={coords.x}
+                    y={coords.y + 22}
+                    textAnchor="middle"
+                    fill="#18181b"
+                    fontSize="16"
+                    fontWeight="700"
+                  >
+                    {city}
+                  </text>
+                </g>
+              );
+            })()}
           </svg>
         </div>
       </div>
@@ -1825,18 +1986,12 @@ export default function KdoZnaApp() {
               />
 
               <div className="pt-3 border-t border-zinc-100 flex flex-wrap items-center justify-between gap-3">
-                <div className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-zinc-200 text-sm text-zinc-700">
-                  <MapPin className="w-4 h-4 text-[#235d39]" />
-                  <select
-                    value={city}
-                    onChange={(e) => setCity(e.target.value)}
-                    className="bg-transparent border-0 focus:ring-0 text-sm font-medium pr-1"
-                  >
-                    {SLOVENIAN_CITIES.map((c) => (
-                      <option key={c} value={c}>{c}</option>
-                    ))}
-                  </select>
-                </div>
+                <CitySearchSelect
+                  value={city}
+                  onChange={setCity}
+                  showPinIcon
+                  className="min-w-[185px]"
+                />
 
                 <button
                   onClick={handleInitialAnalyze}
@@ -2003,7 +2158,7 @@ export default function KdoZnaApp() {
 
                 <AIPlanDetails plan={aiResult} copyKey="current-analysis" />
 
-                {/* SPODNJA VRSTICA AKCIJ: SHRANI NAČRT | OBJAVI SOSEDOM | OBJAVI MOJSTROM */}
+                {/* SPODNJA VRSTICA AKCIJ */}
                 <div className="pt-4 border-t border-zinc-100 space-y-3">
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                     {savedDiySuccess ? (
@@ -2136,7 +2291,6 @@ export default function KdoZnaApp() {
                       </button>
                     </div>
 
-                    {/* SAMO DVA GUMBA: PRIKAŽI NAČRT IN KOPIRAJ NAČRT */}
                     {req.ai_analysis && req.ai_analysis.steps && (
                       <div className="pt-2 border-t border-zinc-100 space-y-3">
                         <div className="flex items-center justify-between gap-2">
@@ -2176,7 +2330,6 @@ export default function KdoZnaApp() {
                       </div>
                     )}
 
-                    {/* PREJETE PONUDBE */}
                     <div className="pt-3 border-t border-zinc-100 space-y-2.5">
                       <div className="text-xs font-semibold text-zinc-400">
                         Ponudbe ({req.offers?.length || 0})
@@ -2310,7 +2463,6 @@ export default function KdoZnaApp() {
                       </button>
                     </div>
 
-                    {/* SAMO DVA GUMBA: PRIKAŽI NAČRT IN KOPIRAJ NAČRT */}
                     {planReq.ai_analysis && planReq.ai_analysis.steps && (
                       <div className="pt-2 border-t border-zinc-100 space-y-3">
                         <div className="flex items-center justify-between gap-2">
@@ -2350,7 +2502,6 @@ export default function KdoZnaApp() {
                       </div>
                     )}
 
-                    {/* KOMPAKTNA OBJAVA NAČRTA SOSEDOM IN/ALI MOJSTROM */}
                     <div className="pt-3 border-t border-zinc-100 flex flex-wrap items-center justify-between gap-2">
                       <div className="flex items-center gap-2">
                         <button
@@ -2956,15 +3107,10 @@ export default function KdoZnaApp() {
 
                 <div>
                   <label className="block text-xs font-medium text-zinc-500 mb-1">Kraj</label>
-                  <select
+                  <CitySearchSelect
                     value={editCity}
-                    onChange={(e) => setEditCity(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl border border-zinc-200 text-sm bg-white"
-                  >
-                    {SLOVENIAN_CITIES.map((c) => (
-                      <option key={c} value={c}>{c}</option>
-                    ))}
-                  </select>
+                    onChange={setEditCity}
+                  />
                 </div>
 
                 <div>
@@ -3163,15 +3309,10 @@ export default function KdoZnaApp() {
                   )}
 
                   <div className="grid grid-cols-2 gap-2">
-                    <select
+                    <CitySearchSelect
                       value={regCity}
-                      onChange={(e) => setRegCity(e.target.value)}
-                      className="px-3 py-2 rounded-xl border border-zinc-200 text-sm bg-white"
-                    >
-                      {SLOVENIAN_CITIES.map((c) => (
-                        <option key={c} value={c}>{c}</option>
-                      ))}
-                    </select>
+                      onChange={setRegCity}
+                    />
                     <input
                       type="text"
                       value={regPhone}

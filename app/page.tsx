@@ -3,18 +3,18 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { supabase } from '@/lib/supabase';
 import {
+  SLOVENIAN_CITIES,
+  SLOVENIAN_REGIONS,
+  getRegionForCity,
+  REGION_CENTER_GPS,
+} from '@/lib/slovenia-data';
+import {
   Sparkles, HeartHandshake, HardHat,
   MapPin, ShieldAlert, CheckCircle2, Star, User, LogOut,
   Clock, X, Loader2, Bell, CheckCheck, FileText,
   Settings, ChevronDown, ChevronUp, Filter, CheckCircle, AlertTriangle, Trash2, HelpCircle, AlertOctagon, ArrowLeft, ArrowRight, Check,
-  Mail, Phone, Briefcase, Search, Copy, Bookmark, Wrench
+  Mail, Phone, Briefcase, Search, Copy, Bookmark, Wrench, RotateCcw, Ban
 } from 'lucide-react';
-
-const SLOVENIAN_CITIES = [
-  'Ljubljana', 'Maribor', 'Celje', 'Kranj', 'Koper', 'Novo mesto',
-  'Velenje', 'Nova Gorica', 'Ptuj', 'Murska Sobota', 'Slovenska Bistrica',
-  'Oplotnica', 'Domžale', 'Kamnik', 'Škofja Loka', 'Izola', 'Postojna', 'Slovenj Gradec'
-];
 
 const SERVICE_CATEGORIES = [
   'Vodovod in ogrevanje',
@@ -52,6 +52,12 @@ const CITY_GPS: Record<string, { lat: number; lon: number }> = {
   'Murska Sobota': { lat: 46.6625, lon: 16.1664 },
 };
 
+function getCityGps(cityName: string): { lat: number; lon: number } {
+  if (CITY_GPS[cityName]) return CITY_GPS[cityName];
+  const region = getRegionForCity(cityName);
+  return REGION_CENTER_GPS[region] || { lat: 46.0569, lon: 14.5058 };
+}
+
 function projectToSimpleMaps(lat: number, lon: number): { x: number; y: number } {
   const x = 90.9 + (lon - 13.522763280110672) * 288.6254;
   const y = 600.4 - (lat - 45.49565304922817) * 416.5784;
@@ -69,6 +75,7 @@ interface Profile {
   phone?: string;
   bio: string;
   skills: string[];
+  service_regions?: string[];
   available_for_neighbor_help: boolean;
   is_verified: boolean;
   is_registered?: boolean;
@@ -88,6 +95,7 @@ const TEST_COMPANIES: Profile[] = [
     phone: '',
     bio: 'Hitra popravila vodovodnih inštalacij, menjava ventilov, sifonov, bojlerjev in radiatorjev v Oplotnici ter okolici.',
     skills: ['Vodovod in ogrevanje', 'Hišna popravila (hišnik)'],
+    service_regions: ['Podravska', 'Savinjska'],
     available_for_neighbor_help: false,
     is_verified: false,
     is_registered: false,
@@ -104,6 +112,7 @@ const TEST_COMPANIES: Profile[] = [
     phone: '',
     bio: 'Elektroinštalacije v stanovanjskih hišah, menjava varovalk, vtičnic, stikal in priklop gospodinjskih aparatov.',
     skills: ['Elektroinštalacije', 'Hišna popravila (hišnik)'],
+    service_regions: ['Podravska'],
     available_for_neighbor_help: false,
     is_verified: false,
     is_registered: false,
@@ -120,6 +129,7 @@ const TEST_COMPANIES: Profile[] = [
     phone: '',
     bio: 'Beljenje stanovanj, glajenje sten (kitanje), sanacija vlage in plesni ter barvanje lesenih napuščev.',
     skills: ['Slikopleskarstvo in fasaderstvo'],
+    service_regions: ['Podravska', 'Pomurska'],
     available_for_neighbor_help: false,
     is_verified: false,
     is_registered: false,
@@ -136,6 +146,7 @@ const TEST_COMPANIES: Profile[] = [
     phone: '',
     bio: 'Montaža kuhinj in pohištva po meri, polaganje laminata in parketa ter popravilo notranjih vrat.',
     skills: ['Mizarstvo in montaža pohištva', 'Keramičarstvo in talne obloge'],
+    service_regions: ['Osrednjeslovenska', 'Gorenjska'],
     available_for_neighbor_help: false,
     is_verified: false,
     is_registered: false,
@@ -152,6 +163,7 @@ const TEST_COMPANIES: Profile[] = [
     phone: '',
     bio: 'Košnja trave, obrezovanje žive meje in sadnega drevja, čiščenje dvorišč ter odvoz zelenega odpada.',
     skills: ['Urejanje okolice in vrtnarjenje', 'Čiščenje in vzdrževanje'],
+    service_regions: ['Savinjska', 'Zasavska'],
     available_for_neighbor_help: false,
     is_verified: false,
     is_registered: false,
@@ -209,6 +221,7 @@ interface RequestItem {
   image_url: string | null;
   service_level: 'diy' | 'neighbor' | 'contractor' | 'both';
   risk_level: 'low' | 'medium' | 'high';
+  urgency?: 'urgent' | 'this_week' | 'flexible';
   ai_analysis: AIAnalysis;
   status: 'open' | 'assigned' | 'completed' | 'cancelled';
   selected_offer_id: string | null;
@@ -290,13 +303,15 @@ function formatPlanForClipboard(plan: AIAnalysis): string {
   return lines.join('\n').trim();
 }
 
-// ISKALNI IZBIRNIK KRAJEV (FILTRIRANJE MED TIPKANJEM – NP. VPIŠEŠ "N" IN POKAŽE NOVA GORICA, NOVO MESTO)
+// ISKALNI IZBIRNIK OBČIN (FILTRIRANJE MED TIPKANJEM – NP. VPIŠEŠ "N" IN POKAŽE NOVA GORICA, NOVO MESTO ...)
 function CitySearchSelect({
   value,
   onChange,
+  fullWidth = false,
 }: {
   value: string;
   onChange: (newCity: string) => void;
+  fullWidth?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
@@ -320,14 +335,16 @@ function CitySearchSelect({
         ...SLOVENIAN_CITIES.filter(
           (c) => !c.toLowerCase().startsWith(trimmed) && c.toLowerCase().includes(trimmed)
         ),
-      ]
+      ].slice(0, 40)
     : SLOVENIAN_CITIES;
 
   return (
-    <div className="relative" ref={wrapperRef}>
+    <div className={`relative ${fullWidth ? 'w-full' : ''}`} ref={wrapperRef}>
       <div
         onClick={() => setOpen(true)}
-        className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-zinc-200 text-sm text-zinc-700 bg-white hover:border-[#235d39]/50 transition cursor-text"
+        className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-zinc-200 text-sm text-zinc-700 bg-white hover:border-[#235d39]/50 transition cursor-text ${
+          fullWidth ? 'w-full' : ''
+        }`}
       >
         <MapPin className="w-4 h-4 text-[#235d39] shrink-0" />
         <input
@@ -353,17 +370,23 @@ function CitySearchSelect({
             }
           }}
           placeholder={value}
-          aria-label="Izberi ali poišči kraj"
-          className="w-36 sm:w-44 bg-transparent border-0 focus:ring-0 focus:outline-none text-sm font-medium text-zinc-900 placeholder:text-zinc-900 p-0"
+          aria-label="Izberi ali poišči občino"
+          className={`${
+            fullWidth ? 'flex-1 w-full' : 'w-36 sm:w-44'
+          } bg-transparent border-0 focus:ring-0 focus:outline-none text-sm font-medium text-zinc-900 placeholder:text-zinc-900 p-0`}
         />
         <ChevronDown className="w-3.5 h-3.5 text-zinc-400 shrink-0" />
       </div>
 
       {open && (
-        <div className="absolute left-0 mt-1.5 w-60 max-h-60 overflow-y-auto bg-white rounded-xl border border-zinc-200 shadow-lg z-40 py-1">
+        <div
+          className={`absolute left-0 mt-1.5 max-h-60 overflow-y-auto bg-white rounded-xl border border-zinc-200 shadow-lg z-40 py-1 ${
+            fullWidth ? 'w-full' : 'w-64'
+          }`}
+        >
           {filteredCities.length === 0 ? (
             <div className="px-3 py-2 text-xs text-zinc-500">
-              Ni najdenega kraja za &raquo;{query}&laquo;.
+              Ni najdene občine za &raquo;{query}&laquo;.
             </div>
           ) : (
             filteredCities.map((c) => {
@@ -381,8 +404,10 @@ function CitySearchSelect({
                     isSelected ? 'font-semibold text-[#235d39] bg-[#235d39]/5' : 'text-zinc-700'
                   }`}
                 >
-                  <span>{c}</span>
-                  {isSelected && <Check className="w-3.5 h-3.5 text-[#235d39]" />}
+                  <span className="truncate">{c}</span>
+                  <span className="text-[10px] text-zinc-400 ml-2 shrink-0">
+                    {getRegionForCity(c)}
+                  </span>
                 </button>
               );
             })
@@ -390,6 +415,28 @@ function CitySearchSelect({
         </div>
       )}
     </div>
+  );
+}
+
+function UrgencyBadge({ urgency }: { urgency?: string }) {
+  if (urgency === 'urgent') {
+    return (
+      <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-red-100 text-red-700">
+        Nujno
+      </span>
+    );
+  }
+  if (urgency === 'this_week') {
+    return (
+      <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-100 text-amber-800">
+        V tem tednu
+      </span>
+    );
+  }
+  return (
+    <span className="px-2 py-0.5 rounded-full text-[11px] font-medium bg-zinc-100 text-zinc-600">
+      Po dogovoru
+    </span>
   );
 }
 
@@ -410,6 +457,7 @@ export default function KdoZnaApp() {
   // Navigacija in filtri
   const [activeTab, setActiveTab] = useState<TabKey>('new');
   const [cityFilter, setCityFilter] = useState<string>('ALL');
+  const [regionFilter, setRegionFilter] = useState<string>('ALL');
   const [categoryFilter, setCategoryFilter] = useState<string>('ALL');
   const [directorySearch, setDirectorySearch] = useState<string>('');
   const [showAuthModal, setShowAuthModal] = useState(false);
@@ -426,6 +474,7 @@ export default function KdoZnaApp() {
   const [regCity, setRegCity] = useState('Oplotnica');
   const [regPhone, setRegPhone] = useState('');
   const [regCategories, setRegCategories] = useState<string[]>([]);
+  const [regRegions, setRegRegions] = useState<string[]>(['Podravska']);
   const [regAgreed, setRegAgreed] = useState(false);
   const [authError, setAuthError] = useState('');
   const [authSubmitting, setAuthSubmitting] = useState(false);
@@ -433,6 +482,7 @@ export default function KdoZnaApp() {
   // Vnos nove težave, zaporedna podvprašanja in AI diagnostika
   const [description, setDescription] = useState('');
   const [city, setCity] = useState('Oplotnica');
+  const [projectUrgency, setProjectUrgency] = useState<'urgent' | 'this_week' | 'flexible'>('flexible');
   const [analyzing, setAnalyzing] = useState(false);
   const [followUpQuestions, setFollowUpQuestions] = useState<FollowUpQuestion[]>([]);
   const [currentQuestionIdx, setCurrentQuestionIdx] = useState(0);
@@ -447,7 +497,9 @@ export default function KdoZnaApp() {
   const [savedDiySuccess, setSavedDiySuccess] = useState(false);
 
   // Izbira prejemnikov objave pri shranjenih načrtih (v zavihku Moji načrti)
-  const [planPublishTargets, setPlanPublishTargets] = useState<Record<string, { neighbor: boolean; contractor: boolean }>>({});
+  const [planPublishTargets, setPlanPublishTargets] = useState<
+    Record<string, { neighbor: boolean; contractor: boolean; urgency: 'urgent' | 'this_week' | 'flexible' }>
+  >({});
   const [publishingPlanId, setPublishingPlanId] = useState<string | null>(null);
 
   // Izbira prejemnikov objave pri novem projektu
@@ -481,6 +533,7 @@ export default function KdoZnaApp() {
   const [editBio, setEditBio] = useState('');
   const [editSkills, setEditSkills] = useState('');
   const [editCategories, setEditCategories] = useState<string[]>([]);
+  const [editRegions, setEditRegions] = useState<string[]>([]);
   const [editNeighborAvailable, setEditNeighborAvailable] = useState(true);
   const [savingProfile, setSavingProfile] = useState(false);
 
@@ -541,19 +594,43 @@ export default function KdoZnaApp() {
     if (p.role === 'contractor') {
       setEditCategories(skillsArr.filter((s) => SERVICE_CATEGORIES.includes(s)));
       setEditSkills(skillsArr.filter((s) => !SERVICE_CATEGORIES.includes(s)).join(', '));
+      setEditRegions(
+        p.service_regions && p.service_regions.length > 0
+          ? p.service_regions
+          : [getRegionForCity(p.city || 'Ljubljana')]
+      );
     } else {
       setEditCategories([]);
       setEditSkills(skillsArr.join(', '));
+      setEditRegions([]);
     }
     setEditNeighborAvailable(p.available_for_neighbor_help);
   }
 
-  function toggleCategorySelection(cat: string, list: string[], setter: (val: string[]) => void) {
-    if (list.includes(cat)) {
-      setter(list.filter((c) => c !== cat));
+  function toggleSelection(item: string, list: string[], setter: (val: string[]) => void) {
+    if (list.includes(item)) {
+      setter(list.filter((c) => c !== item));
     } else {
-      setter([...list, cat]);
+      setter([...list, item]);
     }
+  }
+
+  // Prevzem testnega profila podjetja
+  function handleClaimProfile(company: Profile) {
+    setViewedProfileId(null);
+    setAuthMode('register');
+    setRegRole('contractor');
+    setRegCompany(company.company_name || '');
+    setRegTaxId(company.tax_id || '');
+    setRegCity(company.city || 'Ljubljana');
+    setRegRegions(
+      company.service_regions && company.service_regions.length > 0
+        ? company.service_regions
+        : [getRegionForCity(company.city || 'Ljubljana')]
+    );
+    setRegCategories(company.skills || []);
+    setAuthError('');
+    setShowAuthModal(true);
   }
 
   async function handleCopyPlan(plan: AIAnalysis, keyId: string) {
@@ -710,6 +787,67 @@ export default function KdoZnaApp() {
     return TEST_COMPANIES.find((tc) => tc.id === id);
   }
 
+  // Pametno pošiljanje obvestil glede na REGIJO delovanja in KATEGORIJO del
+  async function notifyMatchingUsers(
+    projectCity: string,
+    projectTitle: string,
+    projectCategory: string,
+    level: 'neighbor' | 'contractor' | 'both'
+  ) {
+    if (!currentUser) return;
+    const projectRegion = getRegionForCity(projectCity);
+    const profilesList = Object.values(allProfiles);
+
+    for (const prof of profilesList) {
+      if (prof.id === currentUser.id) continue;
+
+      const profRegions =
+        prof.service_regions && prof.service_regions.length > 0
+          ? prof.service_regions
+          : [getRegionForCity(prof.city)];
+
+      const matchesRegion = profRegions.includes(projectRegion);
+
+      // Sosedje v isti regiji
+      if (
+        (level === 'neighbor' || level === 'both') &&
+        prof.role === 'user' &&
+        prof.available_for_neighbor_help &&
+        matchesRegion
+      ) {
+        await createNotification(
+          prof.id,
+          `Nova sosedska prošnja (${projectCity})`,
+          `${currentUser.full_name} potrebuje pomoč: ${projectTitle}`,
+          'neighbor_feed'
+        );
+      }
+
+      // Mojstri: SAMO če se ujemata regija IN kategorija del
+      const matchesCategory =
+        (prof.skills || []).length === 0 ||
+        (prof.skills || []).some(
+          (skill) =>
+            projectCategory.toLowerCase().includes(skill.toLowerCase()) ||
+            skill.toLowerCase().includes(projectCategory.toLowerCase())
+        );
+
+      if (
+        (level === 'contractor' || level === 'both') &&
+        prof.role === 'contractor' &&
+        matchesRegion &&
+        matchesCategory
+      ) {
+        await createNotification(
+          prof.id,
+          `Novo povpraševanje (${projectCity})`,
+          `Projekt v vaši regiji in kategoriji: ${projectTitle}`,
+          'contractor_feed'
+        );
+      }
+    }
+  }
+
   // Prijava / Registracija
   async function handleAuthSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -739,6 +877,9 @@ export default function KdoZnaApp() {
           if (regCategories.length === 0) {
             throw new Error('Izberite vsaj eno kategorijo storitev, ki jih opravljate.');
           }
+          if (regRegions.length === 0) {
+            throw new Error('Izberite vsaj eno regijo delovanja.');
+          }
         }
 
         const { data, error } = await supabase.auth.signUp({
@@ -759,6 +900,7 @@ export default function KdoZnaApp() {
             phone: regPhone,
             bio: regRole === 'contractor' ? `Registriran izvajalec storitev (${regCompany}).` : 'Član skupnosti kdo zna?.',
             skills: regRole === 'contractor' ? regCategories : [],
+            service_regions: regRole === 'contractor' ? regRegions : [],
             available_for_neighbor_help: regRole === 'user',
             is_verified: regRole === 'contractor',
           };
@@ -814,6 +956,7 @@ export default function KdoZnaApp() {
     setSavedDiySuccess(false);
     setPublishNeighbors(false);
     setPublishContractors(false);
+    setProjectUrgency('flexible');
 
     try {
       const res = await fetch('/api/analyze', {
@@ -852,7 +995,7 @@ export default function KdoZnaApp() {
           setPublishContractors(true);
         }
       }
-    } catch (err) {
+    } catch {
       alert('Napaka pri povezavi s strežnikom.');
     } finally {
       setAnalyzing(false);
@@ -910,7 +1053,7 @@ export default function KdoZnaApp() {
         setPublishNeighbors(false);
         setPublishContractors(true);
       }
-    } catch (err) {
+    } catch {
       alert('Napaka pri povezavi s strežnikom.');
     } finally {
       setAnalyzing(false);
@@ -939,6 +1082,7 @@ export default function KdoZnaApp() {
           image_url: null,
           service_level: 'diy',
           risk_level: aiResult.riskLevel || 'low',
+          urgency: projectUrgency,
           ai_analysis: aiResult,
           status: 'open',
         },
@@ -992,6 +1136,7 @@ export default function KdoZnaApp() {
           image_url: null,
           service_level: level,
           risk_level: aiResult.riskLevel || 'low',
+          urgency: projectUrgency,
           ai_analysis: aiResult,
           status: 'open',
         },
@@ -999,27 +1144,7 @@ export default function KdoZnaApp() {
 
       if (error) throw error;
 
-      const profilesList = Object.values(allProfiles);
-      for (const prof of profilesList) {
-        if (prof.id === currentUser.id) continue;
-        if (prof.city !== city) continue;
-
-        if ((level === 'neighbor' || level === 'both') && prof.role === 'user' && prof.available_for_neighbor_help) {
-          await createNotification(
-            prof.id,
-            `Nova sosedska prošnja (${city})`,
-            `${currentUser.full_name} potrebuje pomoč: ${aiResult.title}`,
-            'neighbor_feed'
-          );
-        } else if ((level === 'contractor' || level === 'both') && prof.role === 'contractor') {
-          await createNotification(
-            prof.id,
-            `Novo povpraševanje (${city})`,
-            `Stranka išče izvajalca za: ${aiResult.title}`,
-            'contractor_feed'
-          );
-        }
-      }
+      await notifyMatchingUsers(city, aiResult.title, aiResult.category, level);
 
       setDescription('');
       setFollowUpQuestions([]);
@@ -1029,6 +1154,7 @@ export default function KdoZnaApp() {
       setSavedDiySuccess(false);
       setPublishNeighbors(false);
       setPublishContractors(false);
+      setProjectUrgency('flexible');
       await fetchAllData();
       await fetchNotifications(currentUser.id);
       setActiveTab('my_projects');
@@ -1042,7 +1168,7 @@ export default function KdoZnaApp() {
   // Pretvorba zasebnega načrta (iz "Moji načrti") v objavljen projekt
   async function handlePublishSavedPlan(req: RequestItem) {
     if (!currentUser) return;
-    const selection = planPublishTargets[req.id] || { neighbor: false, contractor: false };
+    const selection = planPublishTargets[req.id] || { neighbor: false, contractor: false, urgency: 'flexible' };
     const effectiveNeighbor = req.risk_level === 'high' ? false : selection.neighbor;
     const effectiveContractor = selection.contractor;
 
@@ -1062,32 +1188,12 @@ export default function KdoZnaApp() {
     try {
       const { error } = await supabase
         .from('requests')
-        .update({ service_level: level })
+        .update({ service_level: level, urgency: selection.urgency || 'flexible', status: 'open' })
         .eq('id', req.id);
 
       if (error) throw error;
 
-      const profilesList = Object.values(allProfiles);
-      for (const prof of profilesList) {
-        if (prof.id === currentUser.id) continue;
-        if (prof.city !== req.city) continue;
-
-        if ((level === 'neighbor' || level === 'both') && prof.role === 'user' && prof.available_for_neighbor_help) {
-          await createNotification(
-            prof.id,
-            `Nova sosedska prošnja (${req.city})`,
-            `${currentUser.full_name} potrebuje pomoč: ${req.title}`,
-            'neighbor_feed'
-          );
-        } else if ((level === 'contractor' || level === 'both') && prof.role === 'contractor') {
-          await createNotification(
-            prof.id,
-            `Novo povpraševanje (${req.city})`,
-            `Stranka išče izvajalca za: ${req.title}`,
-            'contractor_feed'
-          );
-        }
-      }
+      await notifyMatchingUsers(req.city, req.title, req.category, level);
 
       await fetchAllData();
       setActiveTab('my_projects');
@@ -1095,6 +1201,51 @@ export default function KdoZnaApp() {
       alert('Napaka pri objavi načrta: ' + err.message);
     } finally {
       setPublishingPlanId(null);
+    }
+  }
+
+  // Ponovno odprtje projekta (če izbrani ponudnik odpove ali se ne oglasi)
+  async function handleReopenProject(req: RequestItem) {
+    if (!confirm('Želite ponovno odpreti ta projekt in preklicati trenutnega izvajalca?')) return;
+    try {
+      const acceptedOffer = req.offers?.find((o) => o.status === 'accepted');
+
+      await supabase
+        .from('requests')
+        .update({ status: 'open', selected_offer_id: null })
+        .eq('id', req.id);
+
+      await supabase
+        .from('offers')
+        .update({ status: 'pending' })
+        .eq('request_id', req.id);
+
+      if (acceptedOffer) {
+        await createNotification(
+          acceptedOffer.provider_id,
+          'Projekt ponovno odprt',
+          `Naročnik je ponovno odprl projekt "${req.title}".`,
+          'my_offers'
+        );
+      }
+
+      await fetchAllData();
+    } catch (err: any) {
+      alert('Napaka pri ponovnem odpiranju: ' + err.message);
+    }
+  }
+
+  // Preklic projekta (ostane v zgodovini, ni več viden drugim)
+  async function handleCancelProject(req: RequestItem) {
+    if (!confirm('Želite preklicati ta projekt? Projekt ne bo več viden drugim.')) return;
+    try {
+      await supabase
+        .from('requests')
+        .update({ status: 'cancelled' })
+        .eq('id', req.id);
+      await fetchAllData();
+    } catch (err: any) {
+      alert('Napaka pri preklicu projekta: ' + err.message);
     }
   }
 
@@ -1273,9 +1424,15 @@ export default function KdoZnaApp() {
   async function handleSaveProfile(e: React.FormEvent) {
     e.preventDefault();
     if (!currentUser) return;
-    if (currentUser.role === 'contractor' && editCategories.length === 0) {
-      alert('Izberite vsaj eno kategorijo storitev, ki jih opravljate.');
-      return;
+    if (currentUser.role === 'contractor') {
+      if (editCategories.length === 0) {
+        alert('Izberite vsaj eno kategorijo storitev, ki jih opravljate.');
+        return;
+      }
+      if (editRegions.length === 0) {
+        alert('Izberite vsaj eno regijo delovanja.');
+        return;
+      }
     }
 
     setSavingProfile(true);
@@ -1299,6 +1456,7 @@ export default function KdoZnaApp() {
           phone: editPhone,
           bio: editBio,
           skills: finalSkills,
+          service_regions: currentUser.role === 'contractor' ? editRegions : [],
           available_for_neighbor_help: editNeighborAvailable,
         })
         .eq('id', currentUser.id);
@@ -1314,7 +1472,6 @@ export default function KdoZnaApp() {
     }
   }
 
-  // KOMPONENTA ZA PRIKAZ TEHNIČNEGA NAČRTA
   function AIPlanDetails({ plan, copyKey }: { plan: AIAnalysis; copyKey?: string }) {
     const isCopied = copyKey ? copiedId === copyKey : false;
 
@@ -1481,31 +1638,55 @@ export default function KdoZnaApp() {
     );
   }
 
-  function CityFilterBar({ showSearch = false, showCategories = false }: { showSearch?: boolean; showCategories?: boolean }) {
+  function CityFilterBar({
+    showSearch = false,
+    showCategories = false,
+    showRegions = true,
+  }: {
+    showSearch?: boolean;
+    showCategories?: boolean;
+    showRegions?: boolean;
+  }) {
     return (
       <div className="bg-white rounded-2xl border border-zinc-200 p-3 space-y-2.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-2 text-sm text-zinc-600 flex-1 min-w-[200px]">
-            <div className="flex items-center gap-2">
-              <Filter className="w-4 h-4 text-zinc-400" />
-              <span className="font-medium">Kraj:</span>
+            <Filter className="w-4 h-4 text-zinc-400 shrink-0" />
+
+            {showRegions && (
               <select
-                value={cityFilter}
-                onChange={(e) => setCityFilter(e.target.value)}
-                className="px-2.5 py-1.5 rounded-xl border border-zinc-200 text-sm font-medium text-zinc-900 bg-zinc-50 focus:ring-0"
+                value={regionFilter}
+                onChange={(e) => {
+                  setRegionFilter(e.target.value);
+                  setCityFilter('ALL');
+                }}
+                className="px-2.5 py-1.5 rounded-xl border border-zinc-200 text-xs sm:text-sm font-medium text-zinc-900 bg-zinc-50 focus:ring-0"
               >
-                <option value="ALL">Vsi kraji po Sloveniji</option>
-                {SLOVENIAN_CITIES.map((c) => (
-                  <option key={c} value={c}>{c}</option>
+                <option value="ALL">Vse regije</option>
+                {SLOVENIAN_REGIONS.map((reg) => (
+                  <option key={reg} value={reg}>{reg}</option>
                 ))}
               </select>
-            </div>
+            )}
+
+            <select
+              value={cityFilter}
+              onChange={(e) => setCityFilter(e.target.value)}
+              className="px-2.5 py-1.5 rounded-xl border border-zinc-200 text-xs sm:text-sm font-medium text-zinc-900 bg-zinc-50 focus:ring-0 max-w-[190px]"
+            >
+              <option value="ALL">Vse občine</option>
+              {SLOVENIAN_CITIES.filter(
+                (c) => regionFilter === 'ALL' || getRegionForCity(c) === regionFilter
+              ).map((c) => (
+                <option key={c} value={c}>{c}</option>
+              ))}
+            </select>
 
             {showCategories && (
               <select
                 value={categoryFilter}
                 onChange={(e) => setCategoryFilter(e.target.value)}
-                className="px-2.5 py-1.5 rounded-xl border border-zinc-200 text-sm font-medium text-zinc-900 bg-zinc-50 focus:ring-0"
+                className="px-2.5 py-1.5 rounded-xl border border-zinc-200 text-xs sm:text-sm font-medium text-zinc-900 bg-zinc-50 focus:ring-0 max-w-[210px]"
               >
                 <option value="ALL">Vse kategorije del</option>
                 {SERVICE_CATEGORIES.map((cat) => (
@@ -1517,21 +1698,27 @@ export default function KdoZnaApp() {
 
           {currentUser && (
             <div className="flex items-center gap-1.5">
-              {cityFilter !== currentUser.city ? (
+              {regionFilter !== getRegionForCity(currentUser.city) ? (
                 <button
                   type="button"
-                  onClick={() => setCityFilter(currentUser.city)}
+                  onClick={() => {
+                    setRegionFilter(getRegionForCity(currentUser.city));
+                    setCityFilter('ALL');
+                  }}
                   className="text-xs font-medium px-2.5 py-1.5 rounded-lg bg-[#235d39]/10 text-[#235d39] hover:bg-[#235d39]/20 transition"
                 >
-                  Samo moj kraj ({currentUser.city})
+                  Moja regija
                 </button>
               ) : (
                 <button
                   type="button"
-                  onClick={() => setCityFilter('ALL')}
+                  onClick={() => {
+                    setRegionFilter('ALL');
+                    setCityFilter('ALL');
+                  }}
                   className="text-xs font-medium px-2.5 py-1.5 rounded-lg bg-zinc-100 text-zinc-600 hover:bg-zinc-200 transition"
                 >
-                  Prikaži vse kraje
+                  Vse regije
                 </button>
               )}
             </div>
@@ -1565,9 +1752,6 @@ export default function KdoZnaApp() {
     const totalContractors = allContractorsList.length;
 
     const cityStats: Record<string, { neighbors: number; contractors: number }> = {};
-    SLOVENIAN_CITIES.forEach((c) => {
-      cityStats[c] = { neighbors: 0, contractors: 0 };
-    });
 
     profilesList.forEach((p) => {
       if (p.role === 'user' && p.available_for_neighbor_help) {
@@ -1581,6 +1765,7 @@ export default function KdoZnaApp() {
       cityStats[c.city].contractors += 1;
     });
 
+    const mapCities = Array.from(new Set([...Object.keys(cityStats), city]));
     const getRadius = (count: number) => Math.min(34, 15 + Math.sqrt(count) * 6.5);
     const selectedStats = cityStats[city] || { neighbors: 0, contractors: 0 };
 
@@ -1637,7 +1822,7 @@ export default function KdoZnaApp() {
               opacity="0.32"
             />
 
-            {Object.entries(CITY_GPS).map(([cityName, gps]) => {
+            {mapCities.map((cityName) => {
               const stats = cityStats[cityName] || { neighbors: 0, contractors: 0 };
               const hasNeighbors = stats.neighbors > 0;
               const hasContractors = stats.contractors > 0;
@@ -1645,6 +1830,7 @@ export default function KdoZnaApp() {
 
               if (!hasNeighbors && !hasContractors && !isSelected) return null;
 
+              const gps = getCityGps(cityName);
               const coords = projectToSimpleMaps(gps.lat, gps.lon);
               const nRadius = hasNeighbors ? getRadius(stats.neighbors) : 0;
               const cRadius = hasContractors ? getRadius(stats.contractors) : 0;
@@ -1655,31 +1841,15 @@ export default function KdoZnaApp() {
                   onClick={() => setCity(cityName)}
                   className="cursor-pointer"
                 >
-                  {/* Večje nevidno polje za udoben dotik na telefonu */}
                   <circle cx={coords.x} cy={coords.y} r="28" fill="transparent" />
 
-                  {/* Če je kraj izbran, vendar še nima sosedov ali mojstrov, prikaži oznako lokacije */}
                   {!hasNeighbors && !hasContractors && isSelected && (
                     <g>
-                      <circle
-                        cx={coords.x}
-                        cy={coords.y}
-                        r="15"
-                        fill="#235d39"
-                        fillOpacity="0.18"
-                      />
-                      <circle
-                        cx={coords.x}
-                        cy={coords.y}
-                        r="7.5"
-                        fill="#235d39"
-                        stroke="#ffffff"
-                        strokeWidth="2.5"
-                      />
+                      <circle cx={coords.x} cy={coords.y} r="15" fill="#235d39" fillOpacity="0.18" />
+                      <circle cx={coords.x} cy={coords.y} r="7.5" fill="#235d39" stroke="#ffffff" strokeWidth="2.5" />
                     </g>
                   )}
 
-                  {/* Krogec za SOSEDE (#235d39) */}
                   {hasNeighbors && (
                     <g>
                       <circle
@@ -1705,7 +1875,6 @@ export default function KdoZnaApp() {
                     </g>
                   )}
 
-                  {/* Krogec za MOJSTRE (amber-600) */}
                   {hasContractors && (
                     <g>
                       <circle
@@ -1731,7 +1900,6 @@ export default function KdoZnaApp() {
                     </g>
                   )}
 
-                  {/* Ime kraja je prikazano SAMO za izbran kraj */}
                   {isSelected && (
                     <text
                       x={coords.x}
@@ -1776,6 +1944,8 @@ export default function KdoZnaApp() {
     setShowUserMenu(false);
     setDirectorySearch('');
     setCategoryFilter('ALL');
+    setRegionFilter('ALL');
+    setCityFilter('ALL');
   }
 
   if (loadingAuth) {
@@ -2070,7 +2240,6 @@ export default function KdoZnaApp() {
               />
 
               <div className="pt-3 border-t border-zinc-100 flex flex-wrap items-center justify-between gap-3">
-                {/* ISKALNI DROPDOWN ZA KRAJ */}
                 <CitySearchSelect value={city} onChange={setCity} />
 
                 <button
@@ -2224,7 +2393,7 @@ export default function KdoZnaApp() {
               );
             })()}
 
-            {/* KONČNI AI REZULTAT + SHRANJEVANJE / KOPIRANJE / OBJAVA */}
+            {/* KONČNI AI REZULTAT + SHRANJEVANJE / KOPIRANJE / NUJNOST / OBJAVA */}
             {aiResult && aiResult.steps && (
               <div className="space-y-5">
                 <div className="bg-white rounded-2xl border border-zinc-200 p-5 space-y-5 shadow-sm">
@@ -2255,7 +2424,6 @@ export default function KdoZnaApp() {
                     </span>
                   </div>
 
-                  {/* VSEBINA NAČRTA + KOPIRANJE */}
                   <AIPlanDetails plan={aiResult} copyKey="current-analysis" />
 
                   {/* SHRANJEVANJE V ZAVIHEK "MOJI NAČRTI" */}
@@ -2287,14 +2455,14 @@ export default function KdoZnaApp() {
                     )}
                   </div>
 
-                  {/* SPODNJA SEKCIJA: DVA GUMBA ZA OBJAVO PROJEKTA */}
+                  {/* SPODNJA SEKCIJA: DVA GUMBA ZA OBJAVO PROJEKTA + NUJNOST */}
                   <div className="pt-5 border-t border-zinc-200 space-y-4">
                     <div>
                       <h3 className="text-base font-bold text-zinc-900">
                         Potrebujete pomoč pri izvedbi?
                       </h3>
                       <p className="text-xs text-zinc-500 mt-0.5">
-                        Označite eno ali <strong>obe možnosti hkrati</strong>, če želite projekt objaviti sosedom in/ali mojstrom v kraju {city}:
+                        Označite eno ali <strong>obe možnosti hkrati</strong>, če želite projekt objaviti sosedom in/ali mojstrom v občini {city} ({getRegionForCity(city)}):
                       </p>
                     </div>
 
@@ -2365,6 +2533,30 @@ export default function KdoZnaApp() {
 
                     {(publishNeighbors || publishContractors) && (
                       <div className="p-4 rounded-xl bg-zinc-50 border border-zinc-200/80 space-y-3">
+                        <div className="space-y-1.5">
+                          <div className="text-xs font-medium text-zinc-700">Nujnost / rok izvedbe:</div>
+                          <div className="flex flex-wrap gap-2">
+                            {[
+                              { key: 'urgent', label: 'Nujno (danes/jutri)' },
+                              { key: 'this_week', label: 'V tem tednu' },
+                              { key: 'flexible', label: 'Po dogovoru' },
+                            ].map((opt) => (
+                              <button
+                                key={opt.key}
+                                type="button"
+                                onClick={() => setProjectUrgency(opt.key as 'urgent' | 'this_week' | 'flexible')}
+                                className={`px-3 py-1.5 rounded-xl text-xs font-medium border transition ${
+                                  projectUrgency === opt.key
+                                    ? 'bg-[#235d39] text-white border-[#235d39]'
+                                    : 'bg-white text-zinc-700 border-zinc-200 hover:border-zinc-300'
+                                }`}
+                              >
+                                {opt.label}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+
                         <div className="text-xs text-zinc-700">
                           <strong className="text-zinc-900">Opis objave:</strong>{' '}
                           {aiResult.summary || aiResult.contractorSummary || aiResult.title}
@@ -2395,7 +2587,7 @@ export default function KdoZnaApp() {
           </div>
         )}
 
-        {/* 2. ZAVIHEK: MOJI PROJEKTI (OBJAVLJENI SOSEDOM IN/ALI MOJSTROM) */}
+        {/* 2. ZAVIHEK: MOJI PROJEKTI (Z NUJNOSTJO, PONOVNIM ODPRTJEM IN PREKLICEM) */}
         {activeTab === 'my_projects' && currentUser && (
           <div className="space-y-4">
             <div>
@@ -2438,10 +2630,12 @@ export default function KdoZnaApp() {
                               Mojster
                             </span>
                           )}
+                          <UrgencyBadge urgency={req.urgency} />
                           <span>•</span>
                           {req.status === 'open' && <span className="px-2 py-0.5 rounded-full bg-zinc-100 text-zinc-700 font-medium">Odprto</span>}
                           {req.status === 'assigned' && <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 font-medium">V izvajanju</span>}
                           {req.status === 'completed' && <span className="px-2 py-0.5 rounded-full bg-[#235d39]/15 text-[#235d39] font-medium">Zaključeno ✓</span>}
+                          {req.status === 'cancelled' && <span className="px-2 py-0.5 rounded-full bg-red-100 text-red-700 font-medium">Preklicano</span>}
                         </div>
                         <h2 className="text-lg font-bold mt-1">{req.title}</h2>
                         <p className="text-sm text-zinc-600 mt-1 whitespace-pre-line">{req.description}</p>
@@ -2456,6 +2650,30 @@ export default function KdoZnaApp() {
                         <Trash2 className="w-4 h-4" />
                       </button>
                     </div>
+
+                    {/* UPRAVLJANJE STATUSA: PONOVNO ODPRTJE / PREKLIC */}
+                    {(req.status === 'assigned' || req.status === 'open' || req.status === 'cancelled') && (
+                      <div className="flex flex-wrap items-center gap-2">
+                        {(req.status === 'assigned' || req.status === 'cancelled') && (
+                          <button
+                            type="button"
+                            onClick={() => handleReopenProject(req)}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-zinc-200 bg-white text-zinc-700 text-xs font-medium hover:border-[#235d39] hover:text-[#235d39] transition"
+                          >
+                            <RotateCcw className="w-3.5 h-3.5" /> Ponovno odpri projekt
+                          </button>
+                        )}
+                        {(req.status === 'open' || req.status === 'assigned') && (
+                          <button
+                            type="button"
+                            onClick={() => handleCancelProject(req)}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-red-200 bg-red-50/50 text-red-700 text-xs font-medium hover:bg-red-50 transition"
+                          >
+                            <Ban className="w-3.5 h-3.5" /> Prekliči projekt
+                          </button>
+                        )}
+                      </div>
+                    )}
 
                     {/* SAMO DVA GUMBA: PRIKAŽI NAČRT IN KOPIRAJ NAČRT */}
                     {req.ai_analysis && req.ai_analysis.steps && (
@@ -2618,7 +2836,11 @@ export default function KdoZnaApp() {
             ) : (
               myPrivatePlans.map((planReq) => {
                 const isPlanExpanded = !!expandedPlanIds[planReq.id];
-                const selection = planPublishTargets[planReq.id] || { neighbor: false, contractor: false };
+                const selection = planPublishTargets[planReq.id] || {
+                  neighbor: false,
+                  contractor: false,
+                  urgency: planReq.urgency || 'flexible',
+                };
                 const canSelectNeighbor = planReq.risk_level !== 'high';
                 const hasSelection = (canSelectNeighbor && selection.neighbor) || selection.contractor;
 
@@ -2649,7 +2871,6 @@ export default function KdoZnaApp() {
                       </button>
                     </div>
 
-                    {/* SAMO DVA GUMBA: PRIKAŽI NAČRT IN KOPIRAJ NAČRT */}
                     {planReq.ai_analysis && planReq.ai_analysis.steps && (
                       <div className="pt-2 border-t border-zinc-100 space-y-3">
                         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -2698,7 +2919,7 @@ export default function KdoZnaApp() {
                       </div>
                     )}
 
-                    {/* OBJAVA NAČRTA SOSEDOM IN/ALI MOJSTROM */}
+                    {/* OBJAVA NAČRTA SOSEDOM IN/ALI MOJSTROM + IZBIRA NUJNOSTI */}
                     <div className="pt-3 border-t border-zinc-100 space-y-2.5">
                       <div className="text-xs font-medium text-zinc-600">
                         Delite načrt in poiščite pomoč (lahko izberete oba):
@@ -2748,20 +2969,40 @@ export default function KdoZnaApp() {
                         </div>
 
                         {hasSelection && (
-                          <button
-                            type="button"
-                            disabled={publishingPlanId === planReq.id}
-                            onClick={() => handlePublishSavedPlan(planReq)}
-                            className="px-4 py-1.5 rounded-xl bg-[#235d39] text-white text-xs font-semibold hover:bg-[#1b482c] disabled:opacity-50 transition"
-                          >
-                            {publishingPlanId === planReq.id
-                              ? 'Objavljam...'
-                              : selection.neighbor && canSelectNeighbor && selection.contractor
-                              ? 'Objavi sosedom in mojstrom'
-                              : selection.neighbor && canSelectNeighbor
-                              ? 'Objavi sosedom'
-                              : 'Objavi mojstrom'}
-                          </button>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <select
+                              value={selection.urgency}
+                              onChange={(e) =>
+                                setPlanPublishTargets((prev) => ({
+                                  ...prev,
+                                  [planReq.id]: {
+                                    ...selection,
+                                    urgency: e.target.value as 'urgent' | 'this_week' | 'flexible',
+                                  },
+                                }))
+                              }
+                              className="px-2.5 py-1.5 rounded-xl border border-zinc-200 text-xs bg-white"
+                            >
+                              <option value="urgent">Nujno</option>
+                              <option value="this_week">V tem tednu</option>
+                              <option value="flexible">Po dogovoru</option>
+                            </select>
+
+                            <button
+                              type="button"
+                              disabled={publishingPlanId === planReq.id}
+                              onClick={() => handlePublishSavedPlan(planReq)}
+                              className="px-4 py-1.5 rounded-xl bg-[#235d39] text-white text-xs font-semibold hover:bg-[#1b482c] disabled:opacity-50 transition"
+                            >
+                              {publishingPlanId === planReq.id
+                                ? 'Objavljam...'
+                                : selection.neighbor && canSelectNeighbor && selection.contractor
+                                ? 'Objavi sosedom in mojstrom'
+                                : selection.neighbor && canSelectNeighbor
+                                ? 'Objavi sosedom'
+                                : 'Objavi mojstrom'}
+                            </button>
+                          </div>
                         )}
                       </div>
                     </div>
@@ -2814,6 +3055,7 @@ export default function KdoZnaApp() {
                           <span className="font-semibold text-[#235d39]">{req.category}</span>
                           <span>•</span>
                           <span className="font-medium text-zinc-700">{req.city}</span>
+                          <UrgencyBadge urgency={req.urgency} />
                           <span>•</span>
                           <span>Naročnik: <UserBadge profile={req.author} /></span>
                         </div>
@@ -2920,13 +3162,15 @@ export default function KdoZnaApp() {
               <p className="text-sm text-zinc-500">Brezplačna medsebojna pomoč med sosedi.</p>
             </div>
 
-            <CityFilterBar />
+            <CityFilterBar showRegions />
 
             {(() => {
               const filtered = requests.filter(
                 (r) =>
                   (r.service_level === 'neighbor' || r.service_level === 'both') &&
+                  r.status !== 'cancelled' &&
                   r.user_id !== currentUser.id &&
+                  (regionFilter === 'ALL' || getRegionForCity(r.city) === regionFilter) &&
                   (cityFilter === 'ALL' || r.city === cityFilter)
               );
 
@@ -2947,10 +3191,11 @@ export default function KdoZnaApp() {
                 return (
                   <div key={req.id} className="bg-white rounded-2xl border border-zinc-200 p-5 space-y-3">
                     <div>
-                      <div className="flex items-center gap-2 text-xs text-zinc-500 mb-1">
+                      <div className="flex flex-wrap items-center gap-2 text-xs text-zinc-500 mb-1">
                         <UserBadge profile={req.author} />
                         <span>•</span>
                         <span className="font-medium text-zinc-700">{req.city}</span>
+                        <UrgencyBadge urgency={req.urgency} />
                       </div>
                       <h2 className="text-lg font-bold">{req.title}</h2>
                       <p className="text-sm text-zinc-600 mt-1 whitespace-pre-line">{req.description}</p>
@@ -3064,7 +3309,7 @@ export default function KdoZnaApp() {
           </div>
         )}
 
-        {/* 4. ZAVIHEK: POVPRAŠEVANJA ZA MOJSTRE */}
+        {/* 4. ZAVIHEK: POVPRAŠEVANJA ZA MOJSTRE (Z FILTROM PO REGIJI, OBČINI IN KATEGORIJI) */}
         {activeTab === 'contractor_feed' && currentUser?.role === 'contractor' && (
           <div className="space-y-4">
             <div>
@@ -3072,19 +3317,24 @@ export default function KdoZnaApp() {
               <p className="text-sm text-zinc-500">Preglejte opise projektov in oddajte okvirno ponudbo.</p>
             </div>
 
-            <CityFilterBar />
+            <CityFilterBar showRegions showCategories />
 
             {(() => {
               const filtered = requests.filter(
                 (r) =>
                   (r.service_level === 'contractor' || r.service_level === 'both') &&
-                  (cityFilter === 'ALL' || r.city === cityFilter)
+                  r.status !== 'cancelled' &&
+                  (regionFilter === 'ALL' || getRegionForCity(r.city) === regionFilter) &&
+                  (cityFilter === 'ALL' || r.city === cityFilter) &&
+                  (categoryFilter === 'ALL' ||
+                    r.category.toLowerCase().includes(categoryFilter.toLowerCase()) ||
+                    categoryFilter.toLowerCase().includes(r.category.toLowerCase()))
               );
 
               if (filtered.length === 0) {
                 return (
                   <div className="bg-white rounded-2xl border border-zinc-200 p-8 text-center text-sm text-zinc-500">
-                    Za izbrani kraj trenutno ni objavljenih povpraševanj.
+                    Za izbrani filter trenutno ni objavljenih povpraševanj.
                   </div>
                 );
               }
@@ -3098,10 +3348,11 @@ export default function KdoZnaApp() {
                 return (
                   <div key={req.id} className="bg-white rounded-2xl border border-zinc-200 p-5 space-y-3">
                     <div>
-                      <div className="flex items-center gap-2 text-xs text-zinc-500 mb-1">
+                      <div className="flex flex-wrap items-center gap-2 text-xs text-zinc-500 mb-1">
                         <span className="font-semibold text-[#235d39]">{req.category}</span>
                         <span>•</span>
                         <span className="font-medium text-zinc-700">{req.city}</span>
+                        <UrgencyBadge urgency={req.urgency} />
                         <span>•</span>
                         <UserBadge profile={req.author} />
                       </div>
@@ -3226,7 +3477,7 @@ export default function KdoZnaApp() {
           </div>
         )}
 
-        {/* ZAVIHEK: SEZNAM MOJSTROV (REGISTRIRANI Z VSEMI PODATKI, TESTNI BREZ KONTAKTOV IN KONTAKTNE OSEBE) */}
+        {/* ZAVIHEK: SEZNAM MOJSTROV */}
         {activeTab === 'contractors_list' && currentUser && (
           <div className="space-y-4">
             <div>
@@ -3236,11 +3487,17 @@ export default function KdoZnaApp() {
               </p>
             </div>
 
-            <CityFilterBar showSearch showCategories />
+            <CityFilterBar showSearch showCategories showRegions />
 
             {(() => {
               const query = directorySearch.trim().toLowerCase();
               const contractors = getCombinedContractors().filter((p) => {
+                const pRegions =
+                  p.service_regions && p.service_regions.length > 0
+                    ? p.service_regions
+                    : [getRegionForCity(p.city)];
+
+                if (regionFilter !== 'ALL' && !pRegions.includes(regionFilter)) return false;
                 if (cityFilter !== 'ALL' && p.city !== cityFilter) return false;
                 if (categoryFilter !== 'ALL' && !(p.skills || []).includes(categoryFilter)) return false;
                 if (!query) return true;
@@ -3392,16 +3649,8 @@ export default function KdoZnaApp() {
                 )}
 
                 <div>
-                  <label className="block text-xs font-medium text-zinc-500 mb-1">Kraj / Občina</label>
-                  <select
-                    value={editCity}
-                    onChange={(e) => setEditCity(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl border border-zinc-200 text-sm bg-white"
-                  >
-                    {SLOVENIAN_CITIES.map((c) => (
-                      <option key={c} value={c}>{c}</option>
-                    ))}
-                  </select>
+                  <label className="block text-xs font-medium text-zinc-500 mb-1">Občina</label>
+                  <CitySearchSelect value={editCity} onChange={setEditCity} fullWidth />
                 </div>
 
                 <div>
@@ -3421,30 +3670,57 @@ export default function KdoZnaApp() {
               </div>
 
               {currentUser.role === 'contractor' && (
-                <div className="space-y-2 pt-1">
-                  <label className="block text-xs font-medium text-zinc-700">
-                    Kategorije del, ki jih opravljate (izberite eno ali več):
-                  </label>
-                  <div className="flex flex-wrap gap-1.5">
-                    {SERVICE_CATEGORIES.map((cat) => {
-                      const selected = editCategories.includes(cat);
-                      return (
-                        <button
-                          key={cat}
-                          type="button"
-                          onClick={() => toggleCategorySelection(cat, editCategories, setEditCategories)}
-                          className={`px-3 py-1.5 rounded-xl text-xs font-medium border transition ${
-                            selected
-                              ? 'bg-[#235d39] text-white border-[#235d39]'
-                              : 'bg-zinc-50 text-zinc-700 border-zinc-200 hover:border-zinc-300'
-                          }`}
-                        >
-                          {selected ? `✓ ${cat}` : cat}
-                        </button>
-                      );
-                    })}
+                <>
+                  <div className="space-y-2 pt-1">
+                    <label className="block text-xs font-medium text-zinc-700">
+                      Regije delovanja (obvestila boste prejemali le za izbrane regije):
+                    </label>
+                    <div className="flex flex-wrap gap-1.5">
+                      {SLOVENIAN_REGIONS.map((reg) => {
+                        const selected = editRegions.includes(reg);
+                        return (
+                          <button
+                            key={reg}
+                            type="button"
+                            onClick={() => toggleSelection(reg, editRegions, setEditRegions)}
+                            className={`px-3 py-1.5 rounded-xl text-xs font-medium border transition ${
+                              selected
+                                ? 'bg-[#235d39] text-white border-[#235d39]'
+                                : 'bg-zinc-50 text-zinc-700 border-zinc-200 hover:border-zinc-300'
+                            }`}
+                          >
+                            {selected ? `✓ ${reg}` : reg}
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
-                </div>
+
+                  <div className="space-y-2 pt-1">
+                    <label className="block text-xs font-medium text-zinc-700">
+                      Kategorije del, ki jih opravljate (izberite eno ali več):
+                    </label>
+                    <div className="flex flex-wrap gap-1.5">
+                      {SERVICE_CATEGORIES.map((cat) => {
+                        const selected = editCategories.includes(cat);
+                        return (
+                          <button
+                            key={cat}
+                            type="button"
+                            onClick={() => toggleSelection(cat, editCategories, setEditCategories)}
+                            className={`px-3 py-1.5 rounded-xl text-xs font-medium border transition ${
+                              selected
+                                ? 'bg-[#235d39] text-white border-[#235d39]'
+                                : 'bg-zinc-50 text-zinc-700 border-zinc-200 hover:border-zinc-300'
+                            }`}
+                          >
+                            {selected ? `✓ ${cat}` : cat}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </>
               )}
 
               <div>
@@ -3591,6 +3867,31 @@ export default function KdoZnaApp() {
 
                       <div className="space-y-1.5 pt-1">
                         <label className="block text-xs font-medium text-zinc-700">
+                          Regije delovanja (izberite eno ali več):
+                        </label>
+                        <div className="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto p-2 rounded-xl border border-zinc-200 bg-zinc-50/60">
+                          {SLOVENIAN_REGIONS.map((reg) => {
+                            const selected = regRegions.includes(reg);
+                            return (
+                              <button
+                                key={reg}
+                                type="button"
+                                onClick={() => toggleSelection(reg, regRegions, setRegRegions)}
+                                className={`px-2.5 py-1 rounded-lg text-[11px] font-medium border transition ${
+                                  selected
+                                    ? 'bg-[#235d39] text-white border-[#235d39]'
+                                    : 'bg-white text-zinc-700 border-zinc-200 hover:border-zinc-300'
+                                }`}
+                              >
+                                {selected ? `✓ ${reg}` : reg}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+
+                      <div className="space-y-1.5 pt-1">
+                        <label className="block text-xs font-medium text-zinc-700">
                           Kategorije storitev (izberite eno ali več):
                         </label>
                         <div className="flex flex-wrap gap-1.5 max-h-36 overflow-y-auto p-2 rounded-xl border border-zinc-200 bg-zinc-50/60">
@@ -3600,7 +3901,7 @@ export default function KdoZnaApp() {
                               <button
                                 key={cat}
                                 type="button"
-                                onClick={() => toggleCategorySelection(cat, regCategories, setRegCategories)}
+                                onClick={() => toggleSelection(cat, regCategories, setRegCategories)}
                                 className={`px-2.5 py-1 rounded-lg text-[11px] font-medium border transition ${
                                   selected
                                     ? 'bg-[#235d39] text-white border-[#235d39]'
@@ -3616,16 +3917,18 @@ export default function KdoZnaApp() {
                     </>
                   )}
 
-                  <div className="grid grid-cols-2 gap-2">
-                    <select
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <CitySearchSelect
                       value={regCity}
-                      onChange={(e) => setRegCity(e.target.value)}
-                      className="px-3 py-2 rounded-xl border border-zinc-200 text-sm bg-white"
-                    >
-                      {SLOVENIAN_CITIES.map((c) => (
-                        <option key={c} value={c}>{c}</option>
-                      ))}
-                    </select>
+                      onChange={(newCity) => {
+                        setRegCity(newCity);
+                        const reg = getRegionForCity(newCity);
+                        if (!regRegions.includes(reg)) {
+                          setRegRegions((prev) => [...prev, reg]);
+                        }
+                      }}
+                      fullWidth
+                    />
                     <input
                       type="text"
                       value={regPhone}
@@ -3683,7 +3986,7 @@ export default function KdoZnaApp() {
         </div>
       )}
 
-      {/* MODAL: JAVNI PROFIL UPORABNIKA / PODJETJA */}
+      {/* MODAL: JAVNI PROFIL UPORABNIKA / PODJETJA (Z GUMBOM PREVZEMI PROFIL) */}
       {viewedProfileId && (() => {
         const prof = findProfileById(viewedProfileId);
         if (!prof) return null;
@@ -3715,7 +4018,8 @@ export default function KdoZnaApp() {
                     {prof.role === 'contractor' && prof.company_name ? prof.company_name : prof.full_name}
                   </h2>
                   <p className="text-xs text-zinc-500 mt-0.5">
-                    {prof.city} {isRegistered && prof.role === 'contractor' && prof.full_name ? `• Kontaktna oseba: ${prof.full_name}` : ''}
+                    {prof.city} ({getRegionForCity(prof.city)}){' '}
+                    {isRegistered && prof.role === 'contractor' && prof.full_name ? `• Kontaktna oseba: ${prof.full_name}` : ''}
                   </p>
                 </div>
                 <button onClick={() => setViewedProfileId(null)} className="text-zinc-400 hover:text-zinc-600">
@@ -3739,6 +4043,19 @@ export default function KdoZnaApp() {
 
               {prof.bio && <p className="text-sm text-zinc-700">{prof.bio}</p>}
 
+              {prof.role === 'contractor' && prof.service_regions && prof.service_regions.length > 0 && (
+                <div className="space-y-1">
+                  <div className="text-xs font-semibold text-zinc-500">Regije delovanja:</div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {prof.service_regions.map((r, idx) => (
+                      <span key={idx} className="px-2 py-0.5 rounded-md bg-zinc-100 text-zinc-700 text-xs">
+                        {r}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+
               {prof.skills && prof.skills.length > 0 && (
                 <div className="flex flex-wrap gap-1.5">
                   {prof.skills.map((s, idx) => (
@@ -3757,8 +4074,17 @@ export default function KdoZnaApp() {
               )}
 
               {!isRegistered && prof.role === 'contractor' && (
-                <div className="p-3.5 rounded-xl bg-zinc-50 border border-zinc-200/80 text-xs text-zinc-600">
-                  To podjetje še nima aktivnega računa na platformi <strong>kdo zna?</strong>. Ko se registrira, bo lahko neposredno oddajalo ponudbe na vaša povpraševanja.
+                <div className="p-3.5 rounded-xl bg-zinc-50 border border-zinc-200/80 text-xs text-zinc-600 space-y-2">
+                  <p>
+                    To podjetje še nima aktivnega računa na platformi <strong>kdo zna?</strong>. Ko se registrira, bo lahko neposredno oddajalo ponudbe na vaša povpraševanja.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => handleClaimProfile(prof)}
+                    className="w-full py-2 rounded-xl bg-[#235d39] text-white text-xs font-semibold hover:bg-[#1b482c] transition"
+                  >
+                    Je to vaše podjetje? Prevzemi profil
+                  </button>
                 </div>
               )}
 

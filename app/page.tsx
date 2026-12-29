@@ -7,6 +7,9 @@ import {
   SLOVENIAN_REGIONS,
   getRegionForCity,
   REGION_CENTER_GPS,
+  SLOVENIAN_POSTAL_CODES,
+  calculateDistanceKm,
+  getCoordinatesForLocation,
 } from '@/lib/slovenia-data';
 import {
   Sparkles, HeartHandshake, HardHat,
@@ -54,6 +57,8 @@ const CITY_GPS: Record<string, { lat: number; lon: number }> = {
 
 function getCityGps(cityName: string): { lat: number; lon: number } {
   if (CITY_GPS[cityName]) return CITY_GPS[cityName];
+  const fromPostal = getCoordinatesForLocation(cityName);
+  if (fromPostal) return fromPostal;
   const region = getRegionForCity(cityName);
   return REGION_CENTER_GPS[region] || { lat: 46.0569, lon: 14.5058 };
 }
@@ -76,6 +81,7 @@ interface Profile {
   bio: string;
   skills: string[];
   service_regions?: string[];
+  service_radius_km?: number;
   available_for_neighbor_help: boolean;
   is_verified: boolean;
   is_registered?: boolean;
@@ -96,6 +102,7 @@ const TEST_COMPANIES: Profile[] = [
     bio: 'Hitra popravila vodovodnih inštalacij, menjava ventilov, sifonov, bojlerjev in radiatorjev v Oplotnici ter okolici.',
     skills: ['Vodovod in ogrevanje', 'Hišna popravila (hišnik)'],
     service_regions: ['Podravska', 'Savinjska'],
+    service_radius_km: 30,
     available_for_neighbor_help: false,
     is_verified: false,
     is_registered: false,
@@ -113,6 +120,7 @@ const TEST_COMPANIES: Profile[] = [
     bio: 'Elektroinštalacije v stanovanjskih hišah, menjava varovalk, vtičnic, stikal in priklop gospodinjskih aparatov.',
     skills: ['Elektroinštalacije', 'Hišna popravila (hišnik)'],
     service_regions: ['Podravska'],
+    service_radius_km: 35,
     available_for_neighbor_help: false,
     is_verified: false,
     is_registered: false,
@@ -130,6 +138,7 @@ const TEST_COMPANIES: Profile[] = [
     bio: 'Beljenje stanovanj, glajenje sten (kitanje), sanacija vlage in plesni ter barvanje lesenih napuščev.',
     skills: ['Slikopleskarstvo in fasaderstvo'],
     service_regions: ['Podravska', 'Pomurska'],
+    service_radius_km: 50,
     available_for_neighbor_help: false,
     is_verified: false,
     is_registered: false,
@@ -147,6 +156,7 @@ const TEST_COMPANIES: Profile[] = [
     bio: 'Montaža kuhinj in pohištva po meri, polaganje laminata in parketa ter popravilo notranjih vrat.',
     skills: ['Mizarstvo in montaža pohištva', 'Keramičarstvo in talne obloge'],
     service_regions: ['Osrednjeslovenska', 'Gorenjska'],
+    service_radius_km: 40,
     available_for_neighbor_help: false,
     is_verified: false,
     is_registered: false,
@@ -164,6 +174,7 @@ const TEST_COMPANIES: Profile[] = [
     bio: 'Košnja trave, obrezovanje žive meje in sadnega drevja, čiščenje dvorišč ter odvoz zelenega odpada.',
     skills: ['Urejanje okolice in vrtnarjenje', 'Čiščenje in vzdrževanje'],
     service_regions: ['Savinjska', 'Zasavska'],
+    service_radius_km: 30,
     available_for_neighbor_help: false,
     is_verified: false,
     is_registered: false,
@@ -303,7 +314,7 @@ function formatPlanForClipboard(plan: AIAnalysis): string {
   return lines.join('\n').trim();
 }
 
-// ISKALNI IZBIRNIK OBČIN (FILTRIRANJE MED TIPKANJEM – NP. VPIŠEŠ "N" IN POKAŽE NOVA GORICA, NOVO MESTO ...)
+// ISKALNI IZBIRNIK OBČIN IN POŠTNIH ŠTEVILK
 function CitySearchSelect({
   value,
   onChange,
@@ -329,13 +340,19 @@ function CitySearchSelect({
   }, []);
 
   const trimmed = query.trim().toLowerCase();
+  const isPostalQuery = /^\d+$/.test(trimmed);
+
   const filteredCities = trimmed
-    ? [
-        ...SLOVENIAN_CITIES.filter((c) => c.toLowerCase().startsWith(trimmed)),
-        ...SLOVENIAN_CITIES.filter(
-          (c) => !c.toLowerCase().startsWith(trimmed) && c.toLowerCase().includes(trimmed)
-        ),
-      ].slice(0, 40)
+    ? isPostalQuery
+      ? SLOVENIAN_POSTAL_CODES.filter((p) => p.code.startsWith(trimmed))
+          .map((p) => p.name)
+          .filter((name, i, arr) => arr.indexOf(name) === i)
+      : [
+          ...SLOVENIAN_CITIES.filter((c) => c.toLowerCase().startsWith(trimmed)),
+          ...SLOVENIAN_CITIES.filter(
+            (c) => !c.toLowerCase().startsWith(trimmed) && c.toLowerCase().includes(trimmed)
+          ),
+        ].slice(0, 40)
     : SLOVENIAN_CITIES;
 
   return (
@@ -369,10 +386,10 @@ function CitySearchSelect({
               setQuery('');
             }
           }}
-          placeholder={value}
-          aria-label="Izberi ali poišči občino"
+          placeholder={`${value} (ime ali poštna št.)`}
+          aria-label="Izberi ali poišči občino oziroma poštno številko"
           className={`${
-            fullWidth ? 'flex-1 w-full' : 'w-36 sm:w-44'
+            fullWidth ? 'flex-1 w-full' : 'w-44 sm:w-52'
           } bg-transparent border-0 focus:ring-0 focus:outline-none text-sm font-medium text-zinc-900 placeholder:text-zinc-900 p-0`}
         />
         <ChevronDown className="w-3.5 h-3.5 text-zinc-400 shrink-0" />
@@ -381,7 +398,7 @@ function CitySearchSelect({
       {open && (
         <div
           className={`absolute left-0 mt-1.5 max-h-60 overflow-y-auto bg-white rounded-xl border border-zinc-200 shadow-lg z-40 py-1 ${
-            fullWidth ? 'w-full' : 'w-64'
+            fullWidth ? 'w-full' : 'w-72'
           }`}
         >
           {filteredCities.length === 0 ? (
@@ -391,6 +408,7 @@ function CitySearchSelect({
           ) : (
             filteredCities.map((c) => {
               const isSelected = c === value;
+              const postal = SLOVENIAN_POSTAL_CODES.find((p) => p.name.toLowerCase() === c.toLowerCase());
               return (
                 <button
                   key={c}
@@ -404,7 +422,10 @@ function CitySearchSelect({
                     isSelected ? 'font-semibold text-[#235d39] bg-[#235d39]/5' : 'text-zinc-700'
                   }`}
                 >
-                  <span className="truncate">{c}</span>
+                  <span className="truncate">
+                    {postal ? `${postal.code} ` : ''}
+                    {c}
+                  </span>
                   <span className="text-[10px] text-zinc-400 ml-2 shrink-0">
                     {getRegionForCity(c)}
                   </span>
@@ -475,6 +496,7 @@ export default function KdoZnaApp() {
   const [regPhone, setRegPhone] = useState('');
   const [regCategories, setRegCategories] = useState<string[]>([]);
   const [regRegions, setRegRegions] = useState<string[]>(['Podravska']);
+  const [regRadiusKm, setRegRadiusKm] = useState<number>(30);
   const [regAgreed, setRegAgreed] = useState(false);
   const [authError, setAuthError] = useState('');
   const [authSubmitting, setAuthSubmitting] = useState(false);
@@ -534,6 +556,7 @@ export default function KdoZnaApp() {
   const [editSkills, setEditSkills] = useState('');
   const [editCategories, setEditCategories] = useState<string[]>([]);
   const [editRegions, setEditRegions] = useState<string[]>([]);
+  const [editRadiusKm, setEditRadiusKm] = useState<number>(30);
   const [editNeighborAvailable, setEditNeighborAvailable] = useState(true);
   const [savingProfile, setSavingProfile] = useState(false);
 
@@ -599,10 +622,12 @@ export default function KdoZnaApp() {
           ? p.service_regions
           : [getRegionForCity(p.city || 'Ljubljana')]
       );
+      setEditRadiusKm(p.service_radius_km || 30);
     } else {
       setEditCategories([]);
       setEditSkills(skillsArr.join(', '));
       setEditRegions([]);
+      setEditRadiusKm(30);
     }
     setEditNeighborAvailable(p.available_for_neighbor_help);
   }
@@ -628,6 +653,7 @@ export default function KdoZnaApp() {
         ? company.service_regions
         : [getRegionForCity(company.city || 'Ljubljana')]
     );
+    setRegRadiusKm(company.service_radius_km || 30);
     setRegCategories(company.skills || []);
     setAuthError('');
     setShowAuthModal(true);
@@ -787,7 +813,7 @@ export default function KdoZnaApp() {
     return TEST_COMPANIES.find((tc) => tc.id === id);
   }
 
-  // Pametno pošiljanje obvestil glede na REGIJO delovanja in KATEGORIJO del
+  // Pametno pošiljanje obvestil glede na REGIJO ali RADIJ (km) in KATEGORIJO del
   async function notifyMatchingUsers(
     projectCity: string,
     projectTitle: string,
@@ -796,6 +822,7 @@ export default function KdoZnaApp() {
   ) {
     if (!currentUser) return;
     const projectRegion = getRegionForCity(projectCity);
+    const projectCoords = getCoordinatesForLocation(projectCity);
     const profilesList = Object.values(allProfiles);
 
     for (const prof of profilesList) {
@@ -807,6 +834,15 @@ export default function KdoZnaApp() {
           : [getRegionForCity(prof.city)];
 
       const matchesRegion = profRegions.includes(projectRegion);
+
+      const profCoords = getCoordinatesForLocation(prof.city);
+      const profRadius = prof.service_radius_km || 30;
+      const isWithinRadius =
+        projectCoords && profCoords
+          ? calculateDistanceKm(projectCoords.lat, projectCoords.lon, profCoords.lat, profCoords.lon) <= profRadius
+          : false;
+
+      const matchesLocation = matchesRegion || isWithinRadius;
 
       // Sosedje v isti regiji
       if (
@@ -823,7 +859,7 @@ export default function KdoZnaApp() {
         );
       }
 
-      // Mojstri: SAMO če se ujemata regija IN kategorija del
+      // Mojstri: SAMO če se ujemata lokacija (regija ali radij v km) IN kategorija del
       const matchesCategory =
         (prof.skills || []).length === 0 ||
         (prof.skills || []).some(
@@ -835,13 +871,13 @@ export default function KdoZnaApp() {
       if (
         (level === 'contractor' || level === 'both') &&
         prof.role === 'contractor' &&
-        matchesRegion &&
+        matchesLocation &&
         matchesCategory
       ) {
         await createNotification(
           prof.id,
           `Novo povpraševanje (${projectCity})`,
-          `Projekt v vaši regiji in kategoriji: ${projectTitle}`,
+          `Projekt v vašem območju in kategoriji: ${projectTitle}`,
           'contractor_feed'
         );
       }
@@ -901,6 +937,7 @@ export default function KdoZnaApp() {
             bio: regRole === 'contractor' ? `Registriran izvajalec storitev (${regCompany}).` : 'Član skupnosti kdo zna?.',
             skills: regRole === 'contractor' ? regCategories : [],
             service_regions: regRole === 'contractor' ? regRegions : [],
+            service_radius_km: regRole === 'contractor' ? regRadiusKm : 30,
             available_for_neighbor_help: regRole === 'user',
             is_verified: regRole === 'contractor',
           };
@@ -1204,7 +1241,7 @@ export default function KdoZnaApp() {
     }
   }
 
-  // Ponovno odprtje projekta (če izbrani ponudnik odpove ali se ne oglasi)
+  // Ponovno odprtje projekta
   async function handleReopenProject(req: RequestItem) {
     if (!confirm('Želite ponovno odpreti ta projekt in preklicati trenutnega izvajalca?')) return;
     try {
@@ -1235,7 +1272,7 @@ export default function KdoZnaApp() {
     }
   }
 
-  // Preklic projekta (ostane v zgodovini, ni več viden drugim)
+  // Preklic projekta
   async function handleCancelProject(req: RequestItem) {
     if (!confirm('Želite preklicati ta projekt? Projekt ne bo več viden drugim.')) return;
     try {
@@ -1457,6 +1494,7 @@ export default function KdoZnaApp() {
           bio: editBio,
           skills: finalSkills,
           service_regions: currentUser.role === 'contractor' ? editRegions : [],
+          service_radius_km: currentUser.role === 'contractor' ? editRadiusKm : 30,
           available_for_neighbor_help: editNeighborAvailable,
         })
         .eq('id', currentUser.id);
@@ -1741,9 +1779,6 @@ export default function KdoZnaApp() {
     );
   }
 
-  // ZEMLJEVID SLOVENIJE:
-  // - Krogci so prikazani za VSE kraje, kjer imamo mojstre (registrirane ali testne) ali sosede
-  // - Ime kraja se na zemljevidu izpiše SAMO pri trenutno izbranem kraju (`city`)
   function SloveniaCommunityMap() {
     const profilesList = Object.values(allProfiles);
     const allContractorsList = getCombinedContractors();
@@ -2426,7 +2461,6 @@ export default function KdoZnaApp() {
 
                   <AIPlanDetails plan={aiResult} copyKey="current-analysis" />
 
-                  {/* SHRANJEVANJE V ZAVIHEK "MOJI NAČRTI" */}
                   <div className="p-3.5 rounded-xl bg-zinc-50 border border-zinc-200/80 flex flex-wrap items-center justify-between gap-3">
                     <div className="text-xs text-zinc-600">
                       <strong className="text-zinc-900">Želite projekt urediti sami?</strong> Shranite ta načrt v zavihek Moji načrti.
@@ -2455,7 +2489,6 @@ export default function KdoZnaApp() {
                     )}
                   </div>
 
-                  {/* SPODNJA SEKCIJA: DVA GUMBA ZA OBJAVO PROJEKTA + NUJNOST */}
                   <div className="pt-5 border-t border-zinc-200 space-y-4">
                     <div>
                       <h3 className="text-base font-bold text-zinc-900">
@@ -2587,7 +2620,7 @@ export default function KdoZnaApp() {
           </div>
         )}
 
-        {/* 2. ZAVIHEK: MOJI PROJEKTI (Z NUJNOSTJO, PONOVNIM ODPRTJEM IN PREKLICEM) */}
+        {/* 2. ZAVIHEK: MOJI PROJEKTI */}
         {activeTab === 'my_projects' && currentUser && (
           <div className="space-y-4">
             <div>
@@ -2651,7 +2684,6 @@ export default function KdoZnaApp() {
                       </button>
                     </div>
 
-                    {/* UPRAVLJANJE STATUSA: PONOVNO ODPRTJE / PREKLIC */}
                     {(req.status === 'assigned' || req.status === 'open' || req.status === 'cancelled') && (
                       <div className="flex flex-wrap items-center gap-2">
                         {(req.status === 'assigned' || req.status === 'cancelled') && (
@@ -2675,7 +2707,6 @@ export default function KdoZnaApp() {
                       </div>
                     )}
 
-                    {/* SAMO DVA GUMBA: PRIKAŽI NAČRT IN KOPIRAJ NAČRT */}
                     {req.ai_analysis && req.ai_analysis.steps && (
                       <div className="pt-2 border-t border-zinc-100 space-y-3">
                         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -2724,7 +2755,6 @@ export default function KdoZnaApp() {
                       </div>
                     )}
 
-                    {/* PREJETE PONUDBE */}
                     <div className="pt-3 border-t border-zinc-100 space-y-3">
                       <div className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
                         Prejete ponudbe ({req.offers?.length || 0})
@@ -2919,7 +2949,6 @@ export default function KdoZnaApp() {
                       </div>
                     )}
 
-                    {/* OBJAVA NAČRTA SOSEDOM IN/ALI MOJSTROM + IZBIRA NUJNOSTI */}
                     <div className="pt-3 border-t border-zinc-100 space-y-2.5">
                       <div className="text-xs font-medium text-zinc-600">
                         Delite načrt in poiščite pomoč (lahko izberete oba):
@@ -3309,7 +3338,7 @@ export default function KdoZnaApp() {
           </div>
         )}
 
-        {/* 4. ZAVIHEK: POVPRAŠEVANJA ZA MOJSTRE (Z FILTROM PO REGIJI, OBČINI IN KATEGORIJI) */}
+        {/* 4. ZAVIHEK: POVPRAŠEVANJA ZA MOJSTRE */}
         {activeTab === 'contractor_feed' && currentUser?.role === 'contractor' && (
           <div className="space-y-4">
             <div>
@@ -3562,6 +3591,12 @@ export default function KdoZnaApp() {
                               <span className="inline-flex items-center gap-1">
                                 <MapPin className="w-3.5 h-3.5 text-amber-600" /> {contractor.city}
                               </span>
+                              {contractor.service_radius_km && (
+                                <>
+                                  <span>•</span>
+                                  <span>Radij: {contractor.service_radius_km} km</span>
+                                </>
+                              )}
                               {isRegistered && contractor.company_name && contractor.full_name && (
                                 <>
                                   <span>•</span>
@@ -3649,7 +3684,7 @@ export default function KdoZnaApp() {
                 )}
 
                 <div>
-                  <label className="block text-xs font-medium text-zinc-500 mb-1">Občina</label>
+                  <label className="block text-xs font-medium text-zinc-500 mb-1">Občina (ali poštna številka)</label>
                   <CitySearchSelect value={editCity} onChange={setEditCity} fullWidth />
                 </div>
 
@@ -3671,9 +3706,32 @@ export default function KdoZnaApp() {
 
               {currentUser.role === 'contractor' && (
                 <>
+                  {/* DRSNIK ZA RADIJ DELOVANJA */}
+                  <div className="space-y-1.5 pt-1">
+                    <div className="flex items-center justify-between text-xs font-medium text-zinc-700">
+                      <span>Radij delovanja (od občine {editCity}):</span>
+                      <span className="font-bold text-[#235d39]">{editRadiusKm} km</span>
+                    </div>
+                    <input
+                      type="range"
+                      min={5}
+                      max={150}
+                      step={5}
+                      value={editRadiusKm}
+                      onChange={(e) => setEditRadiusKm(Number(e.target.value))}
+                      className="w-full accent-[#235d39]"
+                    />
+                    <div className="flex justify-between text-[10px] text-zinc-400">
+                      <span>5 km</span>
+                      <span>50 km</span>
+                      <span>100 km</span>
+                      <span>150 km (cela Slovenija)</span>
+                    </div>
+                  </div>
+
                   <div className="space-y-2 pt-1">
                     <label className="block text-xs font-medium text-zinc-700">
-                      Regije delovanja (obvestila boste prejemali le za izbrane regije):
+                      Regije delovanja (obvestila boste prejemali za izbrane regije ali znotraj radija):
                     </label>
                     <div className="flex flex-wrap gap-1.5">
                       {SLOVENIAN_REGIONS.map((reg) => {
@@ -3865,6 +3923,22 @@ export default function KdoZnaApp() {
                         />
                       </div>
 
+                      <div className="space-y-1 pt-1">
+                        <div className="flex items-center justify-between text-xs font-medium text-zinc-700">
+                          <span>Radij delovanja:</span>
+                          <span className="font-bold text-[#235d39]">{regRadiusKm} km</span>
+                        </div>
+                        <input
+                          type="range"
+                          min={5}
+                          max={150}
+                          step={5}
+                          value={regRadiusKm}
+                          onChange={(e) => setRegRadiusKm(Number(e.target.value))}
+                          className="w-full accent-[#235d39]"
+                        />
+                      </div>
+
                       <div className="space-y-1.5 pt-1">
                         <label className="block text-xs font-medium text-zinc-700">
                           Regije delovanja (izberite eno ali več):
@@ -3986,7 +4060,7 @@ export default function KdoZnaApp() {
         </div>
       )}
 
-      {/* MODAL: JAVNI PROFIL UPORABNIKA / PODJETJA (Z GUMBOM PREVZEMI PROFIL) */}
+      {/* MODAL: JAVNI PROFIL UPORABNIKA / PODJETJA */}
       {viewedProfileId && (() => {
         const prof = findProfileById(viewedProfileId);
         if (!prof) return null;
@@ -4018,7 +4092,8 @@ export default function KdoZnaApp() {
                     {prof.role === 'contractor' && prof.company_name ? prof.company_name : prof.full_name}
                   </h2>
                   <p className="text-xs text-zinc-500 mt-0.5">
-                    {prof.city} ({getRegionForCity(prof.city)}){' '}
+                    {prof.city} ({getRegionForCity(prof.city)})
+                    {prof.service_radius_km ? ` • Radij: ${prof.service_radius_km} km` : ''}{' '}
                     {isRegistered && prof.role === 'contractor' && prof.full_name ? `• Kontaktna oseba: ${prof.full_name}` : ''}
                   </p>
                 </div>

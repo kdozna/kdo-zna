@@ -85,102 +85,23 @@ interface Profile {
   available_for_neighbor_help: boolean;
   is_verified: boolean;
   is_registered?: boolean;
+  maticna?: string;
+  postal_code?: string;
+  legal_form?: string;
   created_at: string;
 }
 
-// TESTNA PODJETJA (še neregistrirana v aplikacijo – brez kontaktov in kontaktne osebe)
-const TEST_COMPANIES: Profile[] = [
-  {
-    id: 'test-company-1',
-    email: '',
-    role: 'contractor',
-    full_name: '',
-    company_name: 'Vodovod in ogrevanje Novak s.p.',
-    tax_id: '54829103',
-    city: 'Oplotnica',
-    phone: '',
-    bio: 'Hitra popravila vodovodnih inštalacij, menjava ventilov, sifonov, bojlerjev in radiatorjev v Oplotnici ter okolici.',
-    skills: ['Vodovod in ogrevanje', 'Hišna popravila (hišnik)'],
-    service_regions: ['Podravska', 'Savinjska'],
-    service_radius_km: 30,
-    available_for_neighbor_help: false,
-    is_verified: false,
-    is_registered: false,
-    created_at: '2026-01-10T10:00:00Z',
-  },
-  {
-    id: 'test-company-2',
-    email: '',
-    role: 'contractor',
-    full_name: '',
-    company_name: 'Elektro Kovač d.o.o.',
-    tax_id: '73910482',
-    city: 'Slovenska Bistrica',
-    phone: '',
-    bio: 'Elektroinštalacije v stanovanjskih hišah, menjava varovalk, vtičnic, stikal in priklop gospodinjskih aparatov.',
-    skills: ['Elektroinštalacije', 'Hišna popravila (hišnik)'],
-    service_regions: ['Podravska'],
-    service_radius_km: 35,
-    available_for_neighbor_help: false,
-    is_verified: false,
-    is_registered: false,
-    created_at: '2026-01-12T10:00:00Z',
-  },
-  {
-    id: 'test-company-3',
-    email: '',
-    role: 'contractor',
-    full_name: '',
-    company_name: 'Slikopleskarstvo Horvat s.p.',
-    tax_id: '39201845',
-    city: 'Maribor',
-    phone: '',
-    bio: 'Beljenje stanovanj, glajenje sten (kitanje), sanacija vlage in plesni ter barvanje lesenih napuščev.',
-    skills: ['Slikopleskarstvo in fasaderstvo'],
-    service_regions: ['Podravska', 'Pomurska'],
-    service_radius_km: 50,
-    available_for_neighbor_help: false,
-    is_verified: false,
-    is_registered: false,
-    created_at: '2026-01-14T10:00:00Z',
-  },
-  {
-    id: 'test-company-4',
-    email: '',
-    role: 'contractor',
-    full_name: '',
-    company_name: 'Mizarstvo in montaža Zupan s.p.',
-    tax_id: '81047293',
-    city: 'Ljubljana',
-    phone: '',
-    bio: 'Montaža kuhinj in pohištva po meri, polaganje laminata in parketa ter popravilo notranjih vrat.',
-    skills: ['Mizarstvo in montaža pohištva', 'Keramičarstvo in talne obloge'],
-    service_regions: ['Osrednjeslovenska', 'Gorenjska'],
-    service_radius_km: 40,
-    available_for_neighbor_help: false,
-    is_verified: false,
-    is_registered: false,
-    created_at: '2026-01-15T10:00:00Z',
-  },
-  {
-    id: 'test-company-5',
-    email: '',
-    role: 'contractor',
-    full_name: '',
-    company_name: 'Zeleni vrt Krajnc s.p.',
-    tax_id: '62940173',
-    city: 'Celje',
-    phone: '',
-    bio: 'Košnja trave, obrezovanje žive meje in sadnega drevja, čiščenje dvorišč ter odvoz zelenega odpada.',
-    skills: ['Urejanje okolice in vrtnarjenje', 'Čiščenje in vzdrževanje'],
-    service_regions: ['Savinjska', 'Zasavska'],
-    service_radius_km: 30,
-    available_for_neighbor_help: false,
-    is_verified: false,
-    is_registered: false,
-    created_at: '2026-01-16T10:00:00Z',
-  },
-];
+interface AjpesRow {
+  id: string;
+  maticna: string;
+  company_name: string;
+  postal_code: string | null;
+  city: string | null;
+  legal_form: string | null;
+  skills: string[] | null;
+  is_claimed: boolean;
+  created_at: string;
+}
 
 interface FollowUpQuestion {
   question: string;
@@ -312,6 +233,31 @@ function formatPlanForClipboard(plan: AIAnalysis): string {
   }
 
   return lines.join('\n').trim();
+}
+
+function ajpesRowToProfile(row: AjpesRow): Profile {
+  const cityClean = row.city || 'Ljubljana';
+  return {
+    id: row.id,
+    email: '',
+    role: 'contractor',
+    full_name: '',
+    company_name: row.company_name,
+    tax_id: '',
+    maticna: row.maticna,
+    postal_code: row.postal_code || '',
+    legal_form: row.legal_form || '',
+    city: cityClean,
+    phone: '',
+    bio: row.legal_form ? `${row.legal_form} (iz poslovnega registra AJPES)` : 'Podjetje iz poslovnega registra AJPES.',
+    skills: row.skills || [],
+    service_regions: [getRegionForCity(cityClean)],
+    service_radius_km: 30,
+    available_for_neighbor_help: false,
+    is_verified: false,
+    is_registered: false,
+    created_at: row.created_at,
+  };
 }
 
 // ISKALNI IZBIRNIK OBČIN IN POŠTNIH ŠTEVILK
@@ -461,12 +407,23 @@ function UrgencyBadge({ urgency }: { urgency?: string }) {
   );
 }
 
+const AJPES_PAGE_SIZE = 30;
+
 export default function KdoZnaApp() {
   // Avtentikacija in profili
   const [currentUser, setCurrentUser] = useState<Profile | null>(null);
   const [allProfiles, setAllProfiles] = useState<Record<string, Profile>>({});
   const [allReviews, setAllReviews] = useState<Review[]>([]);
   const [loadingAuth, setLoadingAuth] = useState(true);
+
+  // Podjetja iz Supabase tabele ajpes_companies (dinamično iskanje + paginacija)
+  const [ajpesTotalCount, setAjpesTotalCount] = useState<number>(0);
+  const [ajpesFilteredCount, setAjpesFilteredCount] = useState<number>(0);
+  const [ajpesCompanies, setAjpesCompanies] = useState<Profile[]>([]);
+  const [loadingAjpes, setLoadingAjpes] = useState<boolean>(false);
+  const [ajpesPage, setAjpesPage] = useState<number>(0);
+  const [ajpesHasMore, setAjpesHasMore] = useState<boolean>(false);
+  const [claimingAjpesId, setClaimingAjpesId] = useState<string | null>(null);
 
   // Spustna menija v glavi
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
@@ -483,7 +440,7 @@ export default function KdoZnaApp() {
   const [directorySearch, setDirectorySearch] = useState<string>('');
   const [showAuthModal, setShowAuthModal] = useState(false);
   const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
-  const [viewedProfileId, setViewedProfileId] = useState<string | null>(null);
+  const [viewedProfile, setViewedProfile] = useState<Profile | null>(null);
 
   // Registracija / Prijava polja
   const [authEmail, setAuthEmail] = useState('');
@@ -576,6 +533,7 @@ export default function KdoZnaApp() {
   useEffect(() => {
     checkUser();
     fetchAllData();
+    fetchAjpesTotalCount();
   }, []);
 
   useEffect(() => {
@@ -585,6 +543,79 @@ export default function KdoZnaApp() {
       setNotifications([]);
     }
   }, [currentUser]);
+
+  // Ko je uporabnik na seznamu mojstrov ali spremeni filter, naloži ustrezna podjetja iz ajpes_companies
+  useEffect(() => {
+    if (activeTab !== 'contractors_list') return;
+    const timer = setTimeout(() => {
+      fetchAjpesCompanies(0, true);
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [activeTab, cityFilter, regionFilter, categoryFilter, directorySearch]);
+
+  async function fetchAjpesTotalCount() {
+    const { count } = await supabase
+      .from('ajpes_companies')
+      .select('*', { count: 'exact', head: true })
+      .eq('is_claimed', false);
+    if (typeof count === 'number') {
+      setAjpesTotalCount(count);
+    }
+  }
+
+  async function fetchAjpesCompanies(pageIndex: number, reset = false) {
+    setLoadingAjpes(true);
+    try {
+      const from = pageIndex * AJPES_PAGE_SIZE;
+      const to = from + AJPES_PAGE_SIZE - 1;
+
+      let query = supabase
+        .from('ajpes_companies')
+        .select('*', { count: 'exact' })
+        .eq('is_claimed', false);
+
+      if (cityFilter !== 'ALL') {
+        query = query.ilike('city', `%${cityFilter}%`);
+      } else if (regionFilter !== 'ALL') {
+        const citiesInRegion = SLOVENIAN_CITIES.filter((c) => getRegionForCity(c) === regionFilter);
+        if (citiesInRegion.length > 0 && citiesInRegion.length <= 45) {
+          query = query.in('city', citiesInRegion);
+        }
+      }
+
+      if (categoryFilter !== 'ALL') {
+        query = query.contains('skills', [categoryFilter]);
+      }
+
+      const trimmedSearch = directorySearch.trim();
+      if (trimmedSearch) {
+        query = query.or(
+          `company_name.ilike.%${trimmedSearch}%,city.ilike.%${trimmedSearch}%,postal_code.ilike.%${trimmedSearch}%`
+        );
+      }
+
+      const { data, count, error } = await query
+        .order('company_name', { ascending: true })
+        .range(from, to);
+
+      if (error) {
+        console.error('Napaka pri branju ajpes_companies:', error);
+        return;
+      }
+
+      const mapped = ((data || []) as AjpesRow[]).map(ajpesRowToProfile);
+      setAjpesCompanies((prev) => (reset ? mapped : [...prev, ...mapped]));
+      setAjpesPage(pageIndex);
+      if (typeof count === 'number') {
+        setAjpesFilteredCount(count);
+        setAjpesHasMore(from + mapped.length < count);
+      } else {
+        setAjpesHasMore(mapped.length === AJPES_PAGE_SIZE);
+      }
+    } finally {
+      setLoadingAjpes(false);
+    }
+  }
 
   async function checkUser() {
     setLoadingAuth(true);
@@ -640,20 +671,20 @@ export default function KdoZnaApp() {
     }
   }
 
-  // Prevzem testnega profila podjetja
+  // Prevzem profila podjetja iz AJPES registra
   function handleClaimProfile(company: Profile) {
-    setViewedProfileId(null);
+    setViewedProfile(null);
     setAuthMode('register');
     setRegRole('contractor');
     setRegCompany(company.company_name || '');
     setRegTaxId(company.tax_id || '');
-    setRegCity(company.city || 'Ljubljana');
-    setRegRegions(
-      company.service_regions && company.service_regions.length > 0
-        ? company.service_regions
-        : [getRegionForCity(company.city || 'Ljubljana')]
-    );
-    setRegRadiusKm(company.service_radius_km || 30);
+    setClaimingAjpesId(company.id.startsWith('ajpes-') ? company.id : null);
+    const matchedCity = SLOVENIAN_CITIES.find(
+      (c) => c.toLowerCase() === (company.city || '').toLowerCase()
+    ) || company.city || 'Ljubljana';
+    setRegCity(matchedCity);
+    setRegRegions([getRegionForCity(matchedCity)]);
+    setRegRadiusKm(30);
     setRegCategories(company.skills || []);
     setAuthError('');
     setShowAuthModal(true);
@@ -784,35 +815,6 @@ export default function KdoZnaApp() {
     };
   }
 
-  function getCombinedContractors(): Profile[] {
-    const registeredContractors = Object.values(allProfiles)
-      .filter((p) => p.role === 'contractor')
-      .map((p) => ({ ...p, is_registered: true }));
-
-    const registeredTaxIds = new Set(
-      registeredContractors.map((c) => c.tax_id?.trim()).filter(Boolean)
-    );
-    const registeredNames = new Set(
-      registeredContractors
-        .map((c) => (c.company_name || c.full_name).trim().toLowerCase())
-        .filter(Boolean)
-    );
-
-    const unRegisteredTestCompanies = TEST_COMPANIES.filter((tc) => {
-      if (tc.tax_id && registeredTaxIds.has(tc.tax_id.trim())) return false;
-      const tcName = (tc.company_name || tc.full_name).trim().toLowerCase();
-      if (registeredNames.has(tcName)) return false;
-      return true;
-    }).map((tc) => ({ ...tc, is_registered: false }));
-
-    return [...registeredContractors, ...unRegisteredTestCompanies];
-  }
-
-  function findProfileById(id: string): Profile | undefined {
-    if (allProfiles[id]) return allProfiles[id];
-    return TEST_COMPANIES.find((tc) => tc.id === id);
-  }
-
   // Pametno pošiljanje obvestil glede na REGIJO ali RADIJ (km) in KATEGORIJO del
   async function notifyMatchingUsers(
     projectCity: string,
@@ -844,7 +846,6 @@ export default function KdoZnaApp() {
 
       const matchesLocation = matchesRegion || isWithinRadius;
 
-      // Sosedje v isti regiji
       if (
         (level === 'neighbor' || level === 'both') &&
         prof.role === 'user' &&
@@ -859,7 +860,6 @@ export default function KdoZnaApp() {
         );
       }
 
-      // Mojstri: SAMO če se ujemata lokacija (regija ali radij v km) IN kategorija del
       const matchesCategory =
         (prof.skills || []).length === 0 ||
         (prof.skills || []).some(
@@ -944,6 +944,16 @@ export default function KdoZnaApp() {
 
           const { error: profError } = await supabase.from('profiles').insert([newProfile]);
           if (profError) throw profError;
+
+          // Če je podjetje prevzelo obstoječi AJPES profil, ga označimo kot prevzetega
+          if (regRole === 'contractor' && claimingAjpesId) {
+            await supabase
+              .from('ajpes_companies')
+              .update({ is_claimed: true })
+              .eq('id', claimingAjpesId);
+            setClaimingAjpesId(null);
+            await fetchAjpesTotalCount();
+          }
 
           await createNotification(
             data.user.id,
@@ -1039,7 +1049,6 @@ export default function KdoZnaApp() {
     }
   }
 
-  // Premik na naslednje vprašanje ali zaključitev po zadnjem vprašanju
   function handleAnswerStep(answerValue?: string) {
     const updatedAnswers = { ...userAnswers };
     if (answerValue !== undefined) {
@@ -1054,7 +1063,6 @@ export default function KdoZnaApp() {
     }
   }
 
-  // 2. korak: Pošiljanje odgovorov na podvprašanja in priprava končnega načrta
   async function handleFollowUpSubmit(skipQuestions = false, finalAnswersMap?: Record<number, string>) {
     setAnalyzing(true);
     const answersSource = finalAnswersMap || userAnswers;
@@ -1097,7 +1105,6 @@ export default function KdoZnaApp() {
     }
   }
 
-  // Zasebno shranjevanje analize med "Moji načrti"
   async function handleSavePrivateDiyPlan() {
     if (!currentUser) {
       setShowAuthModal(true);
@@ -1136,7 +1143,6 @@ export default function KdoZnaApp() {
     }
   }
 
-  // Objava projekta sosedom/mojstrom
   async function handlePublishSelected() {
     if (!currentUser) {
       setShowAuthModal(true);
@@ -1202,7 +1208,6 @@ export default function KdoZnaApp() {
     }
   }
 
-  // Pretvorba zasebnega načrta (iz "Moji načrti") v objavljen projekt
   async function handlePublishSavedPlan(req: RequestItem) {
     if (!currentUser) return;
     const selection = planPublishTargets[req.id] || { neighbor: false, contractor: false, urgency: 'flexible' };
@@ -1241,7 +1246,6 @@ export default function KdoZnaApp() {
     }
   }
 
-  // Ponovno odprtje projekta
   async function handleReopenProject(req: RequestItem) {
     if (!confirm('Želite ponovno odpreti ta projekt in preklicati trenutnega izvajalca?')) return;
     try {
@@ -1272,7 +1276,6 @@ export default function KdoZnaApp() {
     }
   }
 
-  // Preklic projekta
   async function handleCancelProject(req: RequestItem) {
     if (!confirm('Želite preklicati ta projekt? Projekt ne bo več viden drugim.')) return;
     try {
@@ -1286,7 +1289,6 @@ export default function KdoZnaApp() {
     }
   }
 
-  // Brisanje projekta ali načrta
   async function handleDeleteRequest(reqId: string) {
     if (!confirm('Ali ste prepričani, da želite trajno izbrisati ta vnos?')) {
       return;
@@ -1304,7 +1306,6 @@ export default function KdoZnaApp() {
     }
   }
 
-  // Oddaja ponudbe
   async function handleSubmitOffer(req: RequestItem) {
     if (!currentUser) return;
     setSubmittingOffer(true);
@@ -1343,7 +1344,6 @@ export default function KdoZnaApp() {
     }
   }
 
-  // Brisanje / umik oddane ponudbe
   async function handleDeleteOffer(offerId: string) {
     if (!confirm('Ali želite umakniti in izbrisati svojo oddano ponudbo?')) {
       return;
@@ -1361,7 +1361,6 @@ export default function KdoZnaApp() {
     }
   }
 
-  // Izbira ponudnika
   async function handleSelectOffer(req: RequestItem, offer: Offer) {
     try {
       await supabase
@@ -1393,7 +1392,6 @@ export default function KdoZnaApp() {
     }
   }
 
-  // Zaključek projekta s strani naročnika
   async function handleCompleteProject(req: RequestItem, acceptedOffer?: Offer) {
     try {
       const { error } = await supabase
@@ -1418,7 +1416,6 @@ export default function KdoZnaApp() {
     }
   }
 
-  // Oddaja ocene
   async function handleSubmitReview(e: React.FormEvent) {
     e.preventDefault();
     if (!currentUser || !reviewModal) return;
@@ -1457,7 +1454,6 @@ export default function KdoZnaApp() {
     }
   }
 
-  // Shranjevanje profila
   async function handleSaveProfile(e: React.FormEvent) {
     e.preventDefault();
     if (!currentUser) return;
@@ -1634,7 +1630,7 @@ export default function KdoZnaApp() {
     return (
       <button
         type="button"
-        onClick={() => setViewedProfileId(profile.id)}
+        onClick={() => setViewedProfile(profile)}
         className="inline-flex items-center gap-1.5 text-left hover:underline font-medium text-zinc-900"
       >
         <span>{displayName}</span>
@@ -1770,7 +1766,7 @@ export default function KdoZnaApp() {
               type="text"
               value={directorySearch}
               onChange={(e) => setDirectorySearch(e.target.value)}
-              placeholder="Išči po nazivu podjetja, imenu, kategoriji ali opisu..."
+              placeholder="Išči po imenu podjetja, občini ali poštni številki..."
               className="w-full pl-8 pr-3 py-2 rounded-xl border border-zinc-200 text-xs sm:text-sm bg-zinc-50 focus:bg-white focus:border-[#235d39] focus:outline-none"
             />
           </div>
@@ -1781,10 +1777,10 @@ export default function KdoZnaApp() {
 
   function SloveniaCommunityMap() {
     const profilesList = Object.values(allProfiles);
-    const allContractorsList = getCombinedContractors();
+    const registeredContractors = profilesList.filter((p) => p.role === 'contractor');
 
     const totalNeighbors = profilesList.filter((p) => p.role === 'user' && p.available_for_neighbor_help).length;
-    const totalContractors = allContractorsList.length;
+    const totalContractors = registeredContractors.length + ajpesTotalCount;
 
     const cityStats: Record<string, { neighbors: number; contractors: number }> = {};
 
@@ -1795,7 +1791,7 @@ export default function KdoZnaApp() {
       }
     });
 
-    allContractorsList.forEach((c) => {
+    registeredContractors.forEach((c) => {
       if (!cityStats[c.city]) cityStats[c.city] = { neighbors: 0, contractors: 0 };
       cityStats[c.city].contractors += 1;
     });
@@ -1814,7 +1810,7 @@ export default function KdoZnaApp() {
             </span>{' '}
             ali{' '}
             <span className="text-amber-600 underline decoration-amber-600/30 underline-offset-4">
-              {totalContractors} {totalContractors === 1 ? 'mojstra' : 'mojstrov'}
+              {totalContractors.toLocaleString('sl-SI')} mojstrov
             </span>{' '}
             za vaš naslednji projekt.
           </h2>
@@ -1828,7 +1824,7 @@ export default function KdoZnaApp() {
             </span>
             <span className="inline-flex items-center gap-1.5 font-medium text-zinc-700">
               <span className="w-3 h-3 rounded-full bg-amber-600 inline-block" />
-              Mojstri
+              Registrirani mojstri
             </span>
           </div>
 
@@ -1836,7 +1832,7 @@ export default function KdoZnaApp() {
             <span>
               <strong>{city}:</strong>{' '}
               <span className="text-[#235d39]">{selectedStats.neighbors} sosedov</span>,{' '}
-              <span className="text-amber-600">{selectedStats.contractors} mojstrov</span>
+              <span className="text-amber-600">{selectedStats.contractors} reg. mojstrov</span>
             </span>
           </div>
         </div>
@@ -3506,13 +3502,13 @@ export default function KdoZnaApp() {
           </div>
         )}
 
-        {/* ZAVIHEK: SEZNAM MOJSTROV */}
+        {/* ZAVIHEK: SEZNAM MOJSTROV (REGISTRIRANI + DINAMIČNI AJPES REGISTER S PAGINACIJO) */}
         {activeTab === 'contractors_list' && currentUser && (
           <div className="space-y-4">
             <div>
               <h1 className="text-xl font-bold">Seznam mojstrov</h1>
               <p className="text-sm text-zinc-500">
-                Podjetja in samostojni podjetniki (s.p. / d.o.o.) po Sloveniji.
+                Registrirani mojstri in podjetja iz poslovnega registra AJPES ({ajpesFilteredCount.toLocaleString('sl-SI')} zadetkov v bazi).
               </p>
             </div>
 
@@ -3520,7 +3516,8 @@ export default function KdoZnaApp() {
 
             {(() => {
               const query = directorySearch.trim().toLowerCase();
-              const contractors = getCombinedContractors().filter((p) => {
+              const registeredFiltered = Object.values(allProfiles).filter((p) => {
+                if (p.role !== 'contractor') return false;
                 const pRegions =
                   p.service_regions && p.service_regions.length > 0
                     ? p.service_regions
@@ -3530,12 +3527,13 @@ export default function KdoZnaApp() {
                 if (cityFilter !== 'ALL' && p.city !== cityFilter) return false;
                 if (categoryFilter !== 'ALL' && !(p.skills || []).includes(categoryFilter)) return false;
                 if (!query) return true;
-                const isReg = p.is_registered !== false;
-                const haystack = `${p.company_name || ''} ${isReg ? p.full_name : ''} ${p.city} ${p.bio || ''} ${(p.skills || []).join(' ')}`.toLowerCase();
+                const haystack = `${p.company_name || ''} ${p.full_name} ${p.city} ${p.bio || ''} ${(p.skills || []).join(' ')}`.toLowerCase();
                 return haystack.includes(query);
               });
 
-              if (contractors.length === 0) {
+              const combined = [...registeredFiltered, ...ajpesCompanies];
+
+              if (combined.length === 0 && !loadingAjpes) {
                 return (
                   <div className="bg-white rounded-2xl border border-zinc-200 p-8 text-center text-sm text-zinc-500">
                     Za izbrani filter trenutno ni najdenih podjetij.
@@ -3544,8 +3542,8 @@ export default function KdoZnaApp() {
               }
 
               return (
-                <div className="grid grid-cols-1 gap-3">
-                  {contractors.map((contractor) => {
+                <div className="space-y-3">
+                  {combined.map((contractor) => {
                     const isRegistered = contractor.is_registered !== false;
                     const stats = isRegistered ? getUserRatingStats(contractor.id) : { avg: null, count: 0, reviews: [] };
 
@@ -3559,11 +3557,11 @@ export default function KdoZnaApp() {
                         }`}
                       >
                         <div className="flex items-start justify-between gap-3">
-                          <div>
+                          <div className="min-w-0">
                             <div className="flex flex-wrap items-center gap-2">
                               <button
                                 type="button"
-                                onClick={() => setViewedProfileId(contractor.id)}
+                                onClick={() => setViewedProfile(contractor)}
                                 className="text-base font-bold text-zinc-900 hover:underline text-left"
                               >
                                 {contractor.company_name || contractor.full_name}
@@ -3589,9 +3587,11 @@ export default function KdoZnaApp() {
 
                             <div className="text-xs text-zinc-500 flex flex-wrap items-center gap-2 mt-1">
                               <span className="inline-flex items-center gap-1">
-                                <MapPin className="w-3.5 h-3.5 text-amber-600" /> {contractor.city}
+                                <MapPin className="w-3.5 h-3.5 text-amber-600" />{' '}
+                                {contractor.postal_code ? `${contractor.postal_code} ` : ''}
+                                {contractor.city}
                               </span>
-                              {contractor.service_radius_km && (
+                              {isRegistered && contractor.service_radius_km && (
                                 <>
                                   <span>•</span>
                                   <span>Radij: {contractor.service_radius_km} km</span>
@@ -3608,7 +3608,7 @@ export default function KdoZnaApp() {
 
                           <button
                             type="button"
-                            onClick={() => setViewedProfileId(contractor.id)}
+                            onClick={() => setViewedProfile(contractor)}
                             className="text-xs font-medium text-[#235d39] hover:underline shrink-0"
                           >
                             Podrobnosti →
@@ -3638,6 +3638,22 @@ export default function KdoZnaApp() {
                       </div>
                     );
                   })}
+
+                  {loadingAjpes && (
+                    <div className="flex items-center justify-center py-6 text-sm text-zinc-500">
+                      <Loader2 className="w-4 h-4 animate-spin mr-2 text-[#235d39]" /> Nalagam podjetja iz AJPES registra...
+                    </div>
+                  )}
+
+                  {!loadingAjpes && ajpesHasMore && (
+                    <button
+                      type="button"
+                      onClick={() => fetchAjpesCompanies(ajpesPage + 1, false)}
+                      className="w-full py-2.5 rounded-xl border border-zinc-200 bg-white text-sm font-medium text-zinc-700 hover:border-[#235d39] hover:text-[#235d39] transition"
+                    >
+                      Prikaži več podjetij ({ajpesCompanies.length} / {ajpesFilteredCount.toLocaleString('sl-SI')})
+                    </button>
+                  )}
                 </div>
               );
             })()}
@@ -3650,7 +3666,7 @@ export default function KdoZnaApp() {
             <div className="flex items-center justify-between">
               <h1 className="text-xl font-bold">Moj račun</h1>
               <button
-                onClick={() => setViewedProfileId(currentUser.id)}
+                onClick={() => setViewedProfile(currentUser)}
                 className="text-sm text-[#235d39] font-medium hover:underline"
               >
                 Poglej javni profil →
@@ -3706,7 +3722,6 @@ export default function KdoZnaApp() {
 
               {currentUser.role === 'contractor' && (
                 <>
-                  {/* DRSNIK ZA RADIJ DELOVANJA */}
                   <div className="space-y-1.5 pt-1">
                     <div className="flex items-center justify-between text-xs font-medium text-zinc-700">
                       <span>Radij delovanja (od občine {editCity}):</span>
@@ -4061,9 +4076,8 @@ export default function KdoZnaApp() {
       )}
 
       {/* MODAL: JAVNI PROFIL UPORABNIKA / PODJETJA */}
-      {viewedProfileId && (() => {
-        const prof = findProfileById(viewedProfileId);
-        if (!prof) return null;
+      {viewedProfile && (() => {
+        const prof = viewedProfile;
         const isRegistered = prof.is_registered !== false;
         const stats = isRegistered ? getUserRatingStats(prof.id) : { avg: null, count: 0, reviews: [] };
 
@@ -4092,12 +4106,13 @@ export default function KdoZnaApp() {
                     {prof.role === 'contractor' && prof.company_name ? prof.company_name : prof.full_name}
                   </h2>
                   <p className="text-xs text-zinc-500 mt-0.5">
+                    {prof.postal_code ? `${prof.postal_code} ` : ''}
                     {prof.city} ({getRegionForCity(prof.city)})
-                    {prof.service_radius_km ? ` • Radij: ${prof.service_radius_km} km` : ''}{' '}
+                    {isRegistered && prof.service_radius_km ? ` • Radij: ${prof.service_radius_km} km` : ''}{' '}
                     {isRegistered && prof.role === 'contractor' && prof.full_name ? `• Kontaktna oseba: ${prof.full_name}` : ''}
                   </p>
                 </div>
-                <button onClick={() => setViewedProfileId(null)} className="text-zinc-400 hover:text-zinc-600">
+                <button onClick={() => setViewedProfile(null)} className="text-zinc-400 hover:text-zinc-600">
                   <X className="w-5 h-5" />
                 </button>
               </div>
@@ -4118,7 +4133,7 @@ export default function KdoZnaApp() {
 
               {prof.bio && <p className="text-sm text-zinc-700">{prof.bio}</p>}
 
-              {prof.role === 'contractor' && prof.service_regions && prof.service_regions.length > 0 && (
+              {isRegistered && prof.role === 'contractor' && prof.service_regions && prof.service_regions.length > 0 && (
                 <div className="space-y-1">
                   <div className="text-xs font-semibold text-zinc-500">Regije delovanja:</div>
                   <div className="flex flex-wrap gap-1.5">

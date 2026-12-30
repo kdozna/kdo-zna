@@ -3,12 +3,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { supabase } from '@/lib/supabase';
 import {
-  SLOVENIAN_CITIES,
-  SLOVENIAN_REGIONS,
-  getRegionForCity,
-  REGION_CENTER_GPS,
   SLOVENIAN_POSTAL_CODES,
-  getPostalCodesForRegion,
   calculateDistanceKm,
   getCoordinatesForLocation,
 } from '@/lib/slovenia-data';
@@ -35,33 +30,8 @@ const SERVICE_CATEGORIES = [
   'Hišna popravila (hišnik)',
 ];
 
-const CITY_GPS: Record<string, { lat: number; lon: number }> = {
-  'Izola': { lat: 45.5369, lon: 13.6619 },
-  'Koper': { lat: 45.5481, lon: 13.7302 },
-  'Nova Gorica': { lat: 45.9560, lon: 13.6484 },
-  'Postojna': { lat: 45.7744, lon: 14.2153 },
-  'Škofja Loka': { lat: 46.1655, lon: 14.3063 },
-  'Kranj': { lat: 46.2389, lon: 14.3556 },
-  'Ljubljana': { lat: 46.0569, lon: 14.5058 },
-  'Domžale': { lat: 46.1377, lon: 14.5937 },
-  'Kamnik': { lat: 46.2259, lon: 14.6121 },
-  'Novo mesto': { lat: 45.8040, lon: 15.1689 },
-  'Slovenj Gradec': { lat: 46.5103, lon: 15.0804 },
-  'Velenje': { lat: 46.3592, lon: 15.1103 },
-  'Celje': { lat: 46.2397, lon: 15.2677 },
-  'Oplotnica': { lat: 46.3878, lon: 15.4467 },
-  'Slovenska Bistrica': { lat: 46.3928, lon: 15.5744 },
-  'Maribor': { lat: 46.5547, lon: 15.6459 },
-  'Ptuj': { lat: 46.4201, lon: 15.8702 },
-  'Murska Sobota': { lat: 46.6625, lon: 16.1664 },
-};
-
 function getCityGps(cityName: string): { lat: number; lon: number } {
-  if (CITY_GPS[cityName]) return CITY_GPS[cityName];
-  const fromPostal = getCoordinatesForLocation(cityName);
-  if (fromPostal) return fromPostal;
-  const region = getRegionForCity(cityName);
-  return REGION_CENTER_GPS[region] || { lat: 46.0569, lon: 14.5058 };
+  return getCoordinatesForLocation(cityName) || { lat: 46.0569, lon: 14.5058 };
 }
 
 function projectToSimpleMaps(lat: number, lon: number): { x: number; y: number } {
@@ -81,7 +51,6 @@ interface Profile {
   phone?: string;
   bio: string;
   skills: string[];
-  service_regions?: string[];
   service_radius_km?: number;
   available_for_neighbor_help: boolean;
   is_verified: boolean;
@@ -252,7 +221,6 @@ function ajpesRowToProfile(row: AjpesRow): Profile {
     phone: '',
     bio: row.legal_form ? `${row.legal_form} (iz poslovnega registra AJPES)` : 'Podjetje iz poslovnega registra AJPES.',
     skills: row.skills || [],
-    service_regions: [getRegionForCity(row.postal_code || cityClean)],
     service_radius_km: 30,
     available_for_neighbor_help: false,
     is_verified: false,
@@ -261,8 +229,8 @@ function ajpesRowToProfile(row: AjpesRow): Profile {
   };
 }
 
-// ISKALNI IZBIRNIK VSEH URADNIH POŠTNIH ŠTEVILK IN POŠT
-function CitySearchSelect({
+// ISKALNI IZBIRNIK POŠTNIH ŠTEVILK
+function PostalSearchSelect({
   value,
   onChange,
   fullWidth = false,
@@ -294,7 +262,7 @@ function CitySearchSelect({
           p.code.startsWith(trimmed) ||
           p.name.toLowerCase().includes(trimmed)
       ).slice(0, 50)
-    : SLOVENIAN_POSTAL_CODES.slice(0, 80);
+    : SLOVENIAN_POSTAL_CODES.slice(0, 100);
 
   return (
     <div className={`relative ${fullWidth ? 'w-full' : ''}`} ref={wrapperRef}>
@@ -327,8 +295,8 @@ function CitySearchSelect({
               setQuery('');
             }
           }}
-          placeholder={`${value} (ime ali poštna št.)`}
-          aria-label="Izberi ali poišči pošto oziroma poštno številko"
+          placeholder={`${value} (poštna št. ali kraj)`}
+          aria-label="Izberi ali poišči poštno številko"
           className={`${
             fullWidth ? 'flex-1 w-full' : 'w-44 sm:w-52'
           } bg-transparent border-0 focus:ring-0 focus:outline-none text-sm font-medium text-zinc-900 placeholder:text-zinc-900 p-0`}
@@ -362,11 +330,8 @@ function CitySearchSelect({
                     isSelected ? 'font-semibold text-[#235d39] bg-[#235d39]/5' : 'text-zinc-700'
                   }`}
                 >
-                  <span className="truncate">
+                  <span className="truncate font-medium">
                     {p.code} {p.name}
-                  </span>
-                  <span className="text-[10px] text-zinc-400 ml-2 shrink-0">
-                    {p.region}
                   </span>
                 </button>
               );
@@ -425,10 +390,9 @@ export default function KdoZnaApp() {
   const notifDropdownRef = useRef<HTMLDivElement>(null);
   const userMenuRef = useRef<HTMLDivElement>(null);
 
-  // Navigacija in filtri
+  // Navigacija in filtri (samo poštna številka in kategorija)
   const [activeTab, setActiveTab] = useState<TabKey>('new');
-  const [cityFilter, setCityFilter] = useState<string>('ALL');
-  const [regionFilter, setRegionFilter] = useState<string>('ALL');
+  const [postalFilter, setPostalFilter] = useState<string>('ALL');
   const [categoryFilter, setCategoryFilter] = useState<string>('ALL');
   const [directorySearch, setDirectorySearch] = useState<string>('');
   const [showAuthModal, setShowAuthModal] = useState(false);
@@ -445,7 +409,6 @@ export default function KdoZnaApp() {
   const [regCity, setRegCity] = useState('Oplotnica');
   const [regPhone, setRegPhone] = useState('');
   const [regCategories, setRegCategories] = useState<string[]>([]);
-  const [regRegions, setRegRegions] = useState<string[]>(['Podravska']);
   const [regRadiusKm, setRegRadiusKm] = useState<number>(30);
   const [regAgreed, setRegAgreed] = useState(false);
   const [authError, setAuthError] = useState('');
@@ -505,7 +468,6 @@ export default function KdoZnaApp() {
   const [editBio, setEditBio] = useState('');
   const [editSkills, setEditSkills] = useState('');
   const [editCategories, setEditCategories] = useState<string[]>([]);
-  const [editRegions, setEditRegions] = useState<string[]>([]);
   const [editRadiusKm, setEditRadiusKm] = useState<number>(30);
   const [editNeighborAvailable, setEditNeighborAvailable] = useState(true);
   const [savingProfile, setSavingProfile] = useState(false);
@@ -544,19 +506,16 @@ export default function KdoZnaApp() {
       fetchAjpesCompanies(0, true);
     }, 250);
     return () => clearTimeout(timer);
-  }, [activeTab, cityFilter, regionFilter, categoryFilter, directorySearch]);
+  }, [activeTab, postalFilter, categoryFilter, directorySearch]);
 
-  function matchesCityOrPostalFilter(targetCity: string, filterVal: string): boolean {
-    if (filterVal === 'ALL') return true;
-    if (/^\d{4}$/.test(filterVal)) {
-      const info = SLOVENIAN_POSTAL_CODES.find((p) => p.code === filterVal);
-      if (!info) return false;
-      return (
-        targetCity.toLowerCase() === info.name.toLowerCase() ||
-        targetCity.includes(filterVal)
-      );
-    }
-    return targetCity.toLowerCase() === filterVal.toLowerCase();
+  function matchesPostalFilter(targetCity: string, filterCode: string): boolean {
+    if (filterCode === 'ALL') return true;
+    const info = SLOVENIAN_POSTAL_CODES.find((p) => p.code === filterCode);
+    if (!info) return false;
+    return (
+      targetCity.toLowerCase() === info.name.toLowerCase() ||
+      targetCity.includes(filterCode)
+    );
   }
 
   async function fetchAjpesTotalCount() {
@@ -580,17 +539,8 @@ export default function KdoZnaApp() {
         .select('*', { count: 'exact' })
         .eq('is_claimed', false);
 
-      if (cityFilter !== 'ALL') {
-        if (/^\d{4}$/.test(cityFilter)) {
-          query = query.eq('postal_code', cityFilter);
-        } else {
-          query = query.ilike('city', `%${cityFilter}%`);
-        }
-      } else if (regionFilter !== 'ALL') {
-        const codesInRegion = getPostalCodesForRegion(regionFilter).map((p) => p.code);
-        if (codesInRegion.length > 0 && codesInRegion.length <= 120) {
-          query = query.in('postal_code', codesInRegion);
-        }
+      if (postalFilter !== 'ALL') {
+        query = query.eq('postal_code', postalFilter);
       }
 
       if (categoryFilter !== 'ALL') {
@@ -658,16 +608,10 @@ export default function KdoZnaApp() {
     if (p.role === 'contractor') {
       setEditCategories(skillsArr.filter((s) => SERVICE_CATEGORIES.includes(s)));
       setEditSkills(skillsArr.filter((s) => !SERVICE_CATEGORIES.includes(s)).join(', '));
-      setEditRegions(
-        p.service_regions && p.service_regions.length > 0
-          ? p.service_regions
-          : [getRegionForCity(p.city || 'Ljubljana')]
-      );
       setEditRadiusKm(p.service_radius_km || 30);
     } else {
       setEditCategories([]);
       setEditSkills(skillsArr.join(', '));
-      setEditRegions([]);
       setEditRadiusKm(30);
     }
     setEditNeighborAvailable(p.available_for_neighbor_help);
@@ -681,7 +625,6 @@ export default function KdoZnaApp() {
     }
   }
 
-  // Prevzem profila podjetja iz AJPES registra
   function handleClaimProfile(company: Profile) {
     setViewedProfile(null);
     setAuthMode('register');
@@ -689,11 +632,7 @@ export default function KdoZnaApp() {
     setRegCompany(company.company_name || '');
     setRegTaxId(company.tax_id || '');
     setClaimingAjpesId(company.id.startsWith('ajpes-') ? company.id : null);
-    const matchedCity = SLOVENIAN_CITIES.find(
-      (c) => c.toLowerCase() === (company.city || '').toLowerCase()
-    ) || company.city || 'Ljubljana';
-    setRegCity(matchedCity);
-    setRegRegions([getRegionForCity(company.postal_code || matchedCity)]);
+    setRegCity(company.city || 'Ljubljana');
     setRegRadiusKm(30);
     setRegCategories(company.skills || []);
     setAuthError('');
@@ -825,7 +764,7 @@ export default function KdoZnaApp() {
     };
   }
 
-  // Pametno pošiljanje obvestil glede na REGIJO ali RADIJ (km) in KATEGORIJO del
+  // Pametno pošiljanje obvestil glede na RADIJ (km) od poštne številke in KATEGORIJO del
   async function notifyMatchingUsers(
     projectCity: string,
     projectTitle: string,
@@ -833,34 +772,24 @@ export default function KdoZnaApp() {
     level: 'neighbor' | 'contractor' | 'both'
   ) {
     if (!currentUser) return;
-    const projectRegion = getRegionForCity(projectCity);
     const projectCoords = getCoordinatesForLocation(projectCity);
     const profilesList = Object.values(allProfiles);
 
     for (const prof of profilesList) {
       if (prof.id === currentUser.id) continue;
 
-      const profRegions =
-        prof.service_regions && prof.service_regions.length > 0
-          ? prof.service_regions
-          : [getRegionForCity(prof.city)];
-
-      const matchesRegion = profRegions.includes(projectRegion);
-
       const profCoords = getCoordinatesForLocation(prof.city);
       const profRadius = prof.service_radius_km || 30;
       const isWithinRadius =
         projectCoords && profCoords
           ? calculateDistanceKm(projectCoords.lat, projectCoords.lon, profCoords.lat, profCoords.lon) <= profRadius
-          : false;
-
-      const matchesLocation = matchesRegion || isWithinRadius;
+          : prof.city.toLowerCase() === projectCity.toLowerCase();
 
       if (
         (level === 'neighbor' || level === 'both') &&
         prof.role === 'user' &&
         prof.available_for_neighbor_help &&
-        matchesRegion
+        isWithinRadius
       ) {
         await createNotification(
           prof.id,
@@ -881,20 +810,19 @@ export default function KdoZnaApp() {
       if (
         (level === 'contractor' || level === 'both') &&
         prof.role === 'contractor' &&
-        matchesLocation &&
+        isWithinRadius &&
         matchesCategory
       ) {
         await createNotification(
           prof.id,
           `Novo povpraševanje (${projectCity})`,
-          `Projekt v vašem območju in kategoriji: ${projectTitle}`,
+          `Projekt v vašem radiju in kategoriji: ${projectTitle}`,
           'contractor_feed'
         );
       }
     }
   }
 
-  // Prijava / Registracija
   async function handleAuthSubmit(e: React.FormEvent) {
     e.preventDefault();
     setAuthError('');
@@ -923,9 +851,6 @@ export default function KdoZnaApp() {
           if (regCategories.length === 0) {
             throw new Error('Izberite vsaj eno kategorijo storitev, ki jih opravljate.');
           }
-          if (regRegions.length === 0) {
-            throw new Error('Izberite vsaj eno regijo delovanja.');
-          }
         }
 
         const { data, error } = await supabase.auth.signUp({
@@ -946,7 +871,6 @@ export default function KdoZnaApp() {
             phone: regPhone,
             bio: regRole === 'contractor' ? `Registriran izvajalec storitev (${regCompany}).` : 'Član skupnosti kdo zna?.',
             skills: regRole === 'contractor' ? regCategories : [],
-            service_regions: regRole === 'contractor' ? regRegions : [],
             service_radius_km: regRole === 'contractor' ? regRadiusKm : 30,
             available_for_neighbor_help: regRole === 'user',
             is_verified: regRole === 'contractor',
@@ -955,7 +879,6 @@ export default function KdoZnaApp() {
           const { error: profError } = await supabase.from('profiles').insert([newProfile]);
           if (profError) throw profError;
 
-          // Če je podjetje prevzelo obstoječi AJPES profil, ga označimo kot prevzetega
           if (regRole === 'contractor' && claimingAjpesId) {
             await supabase
               .from('ajpes_companies')
@@ -991,7 +914,6 @@ export default function KdoZnaApp() {
     setActiveTab('new');
   }
 
-  // 1. korak: Začetna AI analiza
   async function handleInitialAnalyze() {
     if (!description.trim()) return;
 
@@ -1467,15 +1389,9 @@ export default function KdoZnaApp() {
   async function handleSaveProfile(e: React.FormEvent) {
     e.preventDefault();
     if (!currentUser) return;
-    if (currentUser.role === 'contractor') {
-      if (editCategories.length === 0) {
-        alert('Izberite vsaj eno kategorijo storitev, ki jih opravljate.');
-        return;
-      }
-      if (editRegions.length === 0) {
-        alert('Izberite vsaj eno regijo delovanja.');
-        return;
-      }
+    if (currentUser.role === 'contractor' && editCategories.length === 0) {
+      alert('Izberite vsaj eno kategorijo storitev, ki jih opravljate.');
+      return;
     }
 
     setSavingProfile(true);
@@ -1499,7 +1415,6 @@ export default function KdoZnaApp() {
           phone: editPhone,
           bio: editBio,
           skills: finalSkills,
-          service_regions: currentUser.role === 'contractor' ? editRegions : [],
           service_radius_km: currentUser.role === 'contractor' ? editRadiusKm : 30,
           available_for_neighbor_help: editNeighborAvailable,
         })
@@ -1682,14 +1597,13 @@ export default function KdoZnaApp() {
     );
   }
 
-  function CityFilterBar({
+  // POENOSTAVLJEN FILTER: SAMO POŠTNE ŠTEVILKE (+ KATEGORIJA IN ISKALNIK)
+  function PostalFilterBar({
     showSearch = false,
     showCategories = false,
-    showRegions = true,
   }: {
     showSearch?: boolean;
     showCategories?: boolean;
-    showRegions?: boolean;
   }) {
     return (
       <div className="bg-white rounded-2xl border border-zinc-200 p-3 space-y-2.5">
@@ -1697,29 +1611,13 @@ export default function KdoZnaApp() {
           <div className="flex flex-wrap items-center gap-2 text-sm text-zinc-600 flex-1 min-w-[200px]">
             <Filter className="w-4 h-4 text-zinc-400 shrink-0" />
 
-            {showRegions && (
-              <select
-                value={regionFilter}
-                onChange={(e) => {
-                  setRegionFilter(e.target.value);
-                  setCityFilter('ALL');
-                }}
-                className="px-2.5 py-1.5 rounded-xl border border-zinc-200 text-xs sm:text-sm font-medium text-zinc-900 bg-zinc-50 focus:ring-0"
-              >
-                <option value="ALL">Vse regije</option>
-                {SLOVENIAN_REGIONS.map((reg) => (
-                  <option key={reg} value={reg}>{reg}</option>
-                ))}
-              </select>
-            )}
-
             <select
-              value={cityFilter}
-              onChange={(e) => setCityFilter(e.target.value)}
-              className="px-2.5 py-1.5 rounded-xl border border-zinc-200 text-xs sm:text-sm font-medium text-zinc-900 bg-zinc-50 focus:ring-0 max-w-[230px]"
+              value={postalFilter}
+              onChange={(e) => setPostalFilter(e.target.value)}
+              className="px-2.5 py-1.5 rounded-xl border border-zinc-200 text-xs sm:text-sm font-medium text-zinc-900 bg-zinc-50 focus:ring-0 max-w-[240px]"
             >
               <option value="ALL">Vse poštne številke</option>
-              {getPostalCodesForRegion(regionFilter).map((p) => (
+              {SLOVENIAN_POSTAL_CODES.map((p) => (
                 <option key={p.code} value={p.code}>
                   {p.code} {p.name}
                 </option>
@@ -1730,7 +1628,7 @@ export default function KdoZnaApp() {
               <select
                 value={categoryFilter}
                 onChange={(e) => setCategoryFilter(e.target.value)}
-                className="px-2.5 py-1.5 rounded-xl border border-zinc-200 text-xs sm:text-sm font-medium text-zinc-900 bg-zinc-50 focus:ring-0 max-w-[210px]"
+                className="px-2.5 py-1.5 rounded-xl border border-zinc-200 text-xs sm:text-sm font-medium text-zinc-900 bg-zinc-50 focus:ring-0 max-w-[220px]"
               >
                 <option value="ALL">Vse kategorije del</option>
                 {SERVICE_CATEGORIES.map((cat) => (
@@ -1740,32 +1638,18 @@ export default function KdoZnaApp() {
             )}
           </div>
 
-          {currentUser && (
-            <div className="flex items-center gap-1.5">
-              {regionFilter !== getRegionForCity(currentUser.city) ? (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setRegionFilter(getRegionForCity(currentUser.city));
-                    setCityFilter('ALL');
-                  }}
-                  className="text-xs font-medium px-2.5 py-1.5 rounded-lg bg-[#235d39]/10 text-[#235d39] hover:bg-[#235d39]/20 transition"
-                >
-                  Moja regija
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setRegionFilter('ALL');
-                    setCityFilter('ALL');
-                  }}
-                  className="text-xs font-medium px-2.5 py-1.5 rounded-lg bg-zinc-100 text-zinc-600 hover:bg-zinc-200 transition"
-                >
-                  Vse regije
-                </button>
-              )}
-            </div>
+          {(postalFilter !== 'ALL' || categoryFilter !== 'ALL' || directorySearch) && (
+            <button
+              type="button"
+              onClick={() => {
+                setPostalFilter('ALL');
+                setCategoryFilter('ALL');
+                setDirectorySearch('');
+              }}
+              className="text-xs font-medium px-2.5 py-1.5 rounded-lg bg-zinc-100 text-zinc-600 hover:bg-zinc-200 transition"
+            >
+              Počisti filtre
+            </button>
           )}
         </div>
 
@@ -1776,7 +1660,7 @@ export default function KdoZnaApp() {
               type="text"
               value={directorySearch}
               onChange={(e) => setDirectorySearch(e.target.value)}
-              placeholder="Išči po imenu podjetja, občini ali poštni številki..."
+              placeholder="Išči po imenu podjetja, kraju ali poštni številki..."
               className="w-full pl-8 pr-3 py-2 rounded-xl border border-zinc-200 text-xs sm:text-sm bg-zinc-50 focus:bg-white focus:border-[#235d39] focus:outline-none"
             />
           </div>
@@ -1985,8 +1869,7 @@ export default function KdoZnaApp() {
     setShowUserMenu(false);
     setDirectorySearch('');
     setCategoryFilter('ALL');
-    setRegionFilter('ALL');
-    setCityFilter('ALL');
+    setPostalFilter('ALL');
   }
 
   if (loadingAuth) {
@@ -2281,7 +2164,7 @@ export default function KdoZnaApp() {
               />
 
               <div className="pt-3 border-t border-zinc-100 flex flex-wrap items-center justify-between gap-3">
-                <CitySearchSelect value={city} onChange={setCity} />
+                <PostalSearchSelect value={city} onChange={setCity} />
 
                 <button
                   onClick={handleInitialAnalyze}
@@ -2434,7 +2317,7 @@ export default function KdoZnaApp() {
               );
             })()}
 
-            {/* KONČNI AI REZULTAT + SHRANJEVANJE / KOPIRANJE / NUJNOST / OBJAVA */}
+            {/* KONČNI AI REZULTAT */}
             {aiResult && aiResult.steps && (
               <div className="space-y-5">
                 <div className="bg-white rounded-2xl border border-zinc-200 p-5 space-y-5 shadow-sm">
@@ -2501,7 +2384,7 @@ export default function KdoZnaApp() {
                         Potrebujete pomoč pri izvedbi?
                       </h3>
                       <p className="text-xs text-zinc-500 mt-0.5">
-                        Označite eno ali <strong>obe možnosti hkrati</strong>, če želite projekt objaviti sosedom in/ali mojstrom v kraju {city} ({getRegionForCity(city)}):
+                        Označite eno ali <strong>obe možnosti hkrati</strong>, če želite projekt objaviti sosedom in/ali mojstrom v bližini kraja {city}:
                       </p>
                     </div>
 
@@ -3197,7 +3080,7 @@ export default function KdoZnaApp() {
               <p className="text-sm text-zinc-500">Brezplačna medsebojna pomoč med sosedi.</p>
             </div>
 
-            <CityFilterBar showRegions />
+            <PostalFilterBar />
 
             {(() => {
               const filtered = requests.filter(
@@ -3205,14 +3088,13 @@ export default function KdoZnaApp() {
                   (r.service_level === 'neighbor' || r.service_level === 'both') &&
                   r.status !== 'cancelled' &&
                   r.user_id !== currentUser.id &&
-                  (regionFilter === 'ALL' || getRegionForCity(r.city) === regionFilter) &&
-                  matchesCityOrPostalFilter(r.city, cityFilter)
+                  matchesPostalFilter(r.city, postalFilter)
               );
 
               if (filtered.length === 0) {
                 return (
                   <div className="bg-white rounded-2xl border border-zinc-200 p-8 text-center text-sm text-zinc-500">
-                    Za izbrani filter trenutno ni odprtih prošenj za sosedsko pomoč.
+                    Za izbrano poštno številko trenutno ni odprtih prošenj za sosedsko pomoč.
                   </div>
                 );
               }
@@ -3352,15 +3234,14 @@ export default function KdoZnaApp() {
               <p className="text-sm text-zinc-500">Preglejte opise projektov in oddajte okvirno ponudbo.</p>
             </div>
 
-            <CityFilterBar showRegions showCategories />
+            <PostalFilterBar showCategories />
 
             {(() => {
               const filtered = requests.filter(
                 (r) =>
                   (r.service_level === 'contractor' || r.service_level === 'both') &&
                   r.status !== 'cancelled' &&
-                  (regionFilter === 'ALL' || getRegionForCity(r.city) === regionFilter) &&
-                  matchesCityOrPostalFilter(r.city, cityFilter) &&
+                  matchesPostalFilter(r.city, postalFilter) &&
                   (categoryFilter === 'ALL' ||
                     r.category.toLowerCase().includes(categoryFilter.toLowerCase()) ||
                     categoryFilter.toLowerCase().includes(r.category.toLowerCase()))
@@ -3512,7 +3393,7 @@ export default function KdoZnaApp() {
           </div>
         )}
 
-        {/* ZAVIHEK: SEZNAM MOJSTROV (REGISTRIRANI + DINAMIČNI AJPES REGISTER S PAGINACIJO) */}
+        {/* ZAVIHEK: SEZNAM MOJSTROV */}
         {activeTab === 'contractors_list' && currentUser && (
           <div className="space-y-4">
             <div>
@@ -3522,19 +3403,13 @@ export default function KdoZnaApp() {
               </p>
             </div>
 
-            <CityFilterBar showSearch showCategories showRegions />
+            <PostalFilterBar showSearch showCategories />
 
             {(() => {
               const query = directorySearch.trim().toLowerCase();
               const registeredFiltered = Object.values(allProfiles).filter((p) => {
                 if (p.role !== 'contractor') return false;
-                const pRegions =
-                  p.service_regions && p.service_regions.length > 0
-                    ? p.service_regions
-                    : [getRegionForCity(p.city)];
-
-                if (regionFilter !== 'ALL' && !pRegions.includes(regionFilter)) return false;
-                if (!matchesCityOrPostalFilter(p.city, cityFilter)) return false;
+                if (!matchesPostalFilter(p.city, postalFilter)) return false;
                 if (categoryFilter !== 'ALL' && !(p.skills || []).includes(categoryFilter)) return false;
                 if (!query) return true;
                 const haystack = `${p.company_name || ''} ${p.full_name} ${p.city} ${p.bio || ''} ${(p.skills || []).join(' ')}`.toLowerCase();
@@ -3710,8 +3585,8 @@ export default function KdoZnaApp() {
                 )}
 
                 <div>
-                  <label className="block text-xs font-medium text-zinc-500 mb-1">Pošta / kraj</label>
-                  <CitySearchSelect value={editCity} onChange={setEditCity} fullWidth />
+                  <label className="block text-xs font-medium text-zinc-500 mb-1">Poštna številka / pošta</label>
+                  <PostalSearchSelect value={editCity} onChange={setEditCity} fullWidth />
                 </div>
 
                 <div>
@@ -3751,31 +3626,6 @@ export default function KdoZnaApp() {
                       <span>50 km</span>
                       <span>100 km</span>
                       <span>150 km (cela Slovenija)</span>
-                    </div>
-                  </div>
-
-                  <div className="space-y-2 pt-1">
-                    <label className="block text-xs font-medium text-zinc-700">
-                      Regije delovanja (obvestila boste prejemali za izbrane regije ali znotraj radija):
-                    </label>
-                    <div className="flex flex-wrap gap-1.5">
-                      {SLOVENIAN_REGIONS.map((reg) => {
-                        const selected = editRegions.includes(reg);
-                        return (
-                          <button
-                            key={reg}
-                            type="button"
-                            onClick={() => toggleSelection(reg, editRegions, setEditRegions)}
-                            className={`px-3 py-1.5 rounded-xl text-xs font-medium border transition ${
-                              selected
-                                ? 'bg-[#235d39] text-white border-[#235d39]'
-                                : 'bg-zinc-50 text-zinc-700 border-zinc-200 hover:border-zinc-300'
-                            }`}
-                          >
-                            {selected ? `✓ ${reg}` : reg}
-                          </button>
-                        );
-                      })}
                     </div>
                   </div>
 
@@ -3966,31 +3816,6 @@ export default function KdoZnaApp() {
 
                       <div className="space-y-1.5 pt-1">
                         <label className="block text-xs font-medium text-zinc-700">
-                          Regije delovanja (izberite eno ali več):
-                        </label>
-                        <div className="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto p-2 rounded-xl border border-zinc-200 bg-zinc-50/60">
-                          {SLOVENIAN_REGIONS.map((reg) => {
-                            const selected = regRegions.includes(reg);
-                            return (
-                              <button
-                                key={reg}
-                                type="button"
-                                onClick={() => toggleSelection(reg, regRegions, setRegRegions)}
-                                className={`px-2.5 py-1 rounded-lg text-[11px] font-medium border transition ${
-                                  selected
-                                    ? 'bg-[#235d39] text-white border-[#235d39]'
-                                    : 'bg-white text-zinc-700 border-zinc-200 hover:border-zinc-300'
-                                }`}
-                              >
-                                {selected ? `✓ ${reg}` : reg}
-                              </button>
-                            );
-                          })}
-                        </div>
-                      </div>
-
-                      <div className="space-y-1.5 pt-1">
-                        <label className="block text-xs font-medium text-zinc-700">
                           Kategorije storitev (izberite eno ali več):
                         </label>
                         <div className="flex flex-wrap gap-1.5 max-h-36 overflow-y-auto p-2 rounded-xl border border-zinc-200 bg-zinc-50/60">
@@ -4017,17 +3842,7 @@ export default function KdoZnaApp() {
                   )}
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                    <CitySearchSelect
-                      value={regCity}
-                      onChange={(newCity) => {
-                        setRegCity(newCity);
-                        const reg = getRegionForCity(newCity);
-                        if (!regRegions.includes(reg)) {
-                          setRegRegions((prev) => [...prev, reg]);
-                        }
-                      }}
-                      fullWidth
-                    />
+                    <PostalSearchSelect value={regCity} onChange={setRegCity} fullWidth />
                     <input
                       type="text"
                       value={regPhone}
@@ -4117,7 +3932,7 @@ export default function KdoZnaApp() {
                   </h2>
                   <p className="text-xs text-zinc-500 mt-0.5">
                     {prof.postal_code ? `${prof.postal_code} ` : ''}
-                    {prof.city} ({getRegionForCity(prof.postal_code || prof.city)})
+                    {prof.city}
                     {isRegistered && prof.service_radius_km ? ` • Radij: ${prof.service_radius_km} km` : ''}{' '}
                     {isRegistered && prof.role === 'contractor' && prof.full_name ? `• Kontaktna oseba: ${prof.full_name}` : ''}
                   </p>
@@ -4142,19 +3957,6 @@ export default function KdoZnaApp() {
               )}
 
               {prof.bio && <p className="text-sm text-zinc-700">{prof.bio}</p>}
-
-              {isRegistered && prof.role === 'contractor' && prof.service_regions && prof.service_regions.length > 0 && (
-                <div className="space-y-1">
-                  <div className="text-xs font-semibold text-zinc-500">Regije delovanja:</div>
-                  <div className="flex flex-wrap gap-1.5">
-                    {prof.service_regions.map((r, idx) => (
-                      <span key={idx} className="px-2 py-0.5 rounded-md bg-zinc-100 text-zinc-700 text-xs">
-                        {r}
-                      </span>
-                    ))}
-                  </div>
-                </div>
-              )}
 
               {prof.skills && prof.skills.length > 0 && (
                 <div className="flex flex-wrap gap-1.5">

@@ -1,182 +1,178 @@
-export const SLOVENIAN_REGIONS = [
-  'Pomurska',
-  'Podravska',
-  'Koroška',
-  'Savinjska',
-  'Zasavska',
-  'Posavska',
-  'Jugovzhodna Slovenija',
-  'Osrednjeslovenska',
-  'Gorenjska',
-  'Primorsko-notranjska',
-  'Goriška',
-  'Obalno-kraška',
-] as const;
-
-export const MUNICIPALITY_TO_REGION: Record<string, string> = {
-  // Pomurska
-  'Apače': 'Pomurska', 'Beltinci': 'Pomurska', 'Cankova': 'Pomurska', 'Črenšovci': 'Pomurska',
-  'Dobrovnik': 'Pomurska', 'Gornja Radgona': 'Pomurska', 'Gornji Petrovci': 'Pomurska', 'Grad': 'Pomurska',
-  'Hodoš': 'Pomurska', 'Kobilje': 'Pomurska', 'Križevci': 'Pomurska', 'Kuzma': 'Pomurska',
-  'Lendava': 'Pomurska', 'Ljutomer': 'Pomurska', 'Moravske Toplice': 'Pomurska', 'Murska Sobota': 'Pomurska',
-  'Odranci': 'Pomurska', 'Puconci': 'Pomurska', 'Radenci': 'Pomurska', 'Razkrižje': 'Pomurska',
-  'Rogašovci': 'Pomurska', 'Sveti Jurij ob Ščavnici': 'Pomurska', 'Šalovci': 'Pomurska', 'Tišina': 'Pomurska',
-  'Turnišče': 'Pomurska', 'Velika Polana': 'Pomurska', 'Veržej': 'Pomurska',
-
-  // Podravska
-  'Benedikt': 'Podravska', 'Cerkvenjak': 'Podravska', 'Cirkulane': 'Podravska', 'Destrnik': 'Podravska',
-  'Dornava': 'Podravska', 'Duplek': 'Podravska', 'Gorišnica': 'Podravska', 'Hajdina': 'Podravska',
-  'Hoče - Slivnica': 'Podravska', 'Juršinci': 'Podravska', 'Kidričevo': 'Podravska', 'Kungota': 'Podravska',
-  'Lenart': 'Podravska', 'Lovrenc na Pohorju': 'Podravska', 'Majšperk': 'Podravska', 'Makole': 'Podravska',
-  'Maribor': 'Podravska', 'Markovci': 'Podravska', 'Miklavž na Dravskem polju': 'Podravska', 'Oplotnica': 'Podravska',
-  'Ormož': 'Podravska', 'Pesnica': 'Podravska', 'Podlehnik': 'Podravska', 'Poljčane': 'Podravska',
-  'Ptuj': 'Podravska', 'Rače - Fram': 'Podravska', 'Ruše': 'Podravska', 'Selnica ob Dravi': 'Podravska',
-  'Slovenska Bistrica': 'Podravska', 'Središče ob Dravi': 'Podravska', 'Starše': 'Podravska', 'Sveta Ana': 'Podravska',
-  'Sveta Trojica v Slovenskih goricah': 'Podravska', 'Sveti Andraž v Slovenskih goricah': 'Podravska',
-  'Sveti Jurij v Slovenskih goricah': 'Podravska', 'Sveti Tomaž': 'Podravska', 'Šentilj': 'Podravska',
-  'Trnovska vas': 'Podravska', 'Videm': 'Podravska', 'Zavrč': 'Podravska', 'Žetale': 'Podravska',
-
-  // Koroška
-  'Črna na Koroškem': 'Koroška', 'Dravograd': 'Koroška', 'Mežica': 'Koroška', 'Mislinja': 'Koroška',
-  'Muta': 'Koroška', 'Podvelka': 'Koroška', 'Prevalje': 'Koroška', 'Radlje ob Dravi': 'Koroška',
-  'Ravne na Koroškem': 'Koroška', 'Ribnica na Pohorju': 'Koroška', 'Slovenj Gradec': 'Koroška', 'Vuzenica': 'Koroška',
-
-  // Savinjska
-  'Braslovče': 'Savinjska', 'Celje': 'Savinjska', 'Dobje': 'Savinjska', 'Dobrna': 'Savinjska',
-  'Gornji Grad': 'Savinjska', 'Kozje': 'Savinjska', 'Laško': 'Savinjska', 'Ljubno': 'Savinjska',
-  'Luče': 'Savinjska', 'Mozirje': 'Savinjska', 'Nazarje': 'Savinjska', 'Podčetrtek': 'Savinjska',
-  'Polzela': 'Savinjska', 'Prebold': 'Savinjska', 'Rečica ob Savinji': 'Savinjska', 'Rogaška Slatina': 'Savinjska',
-  'Rogatec': 'Savinjska', 'Slovenske Konjice': 'Savinjska', 'Solčava': 'Savinjska', 'Šentjur': 'Savinjska',
-  'Šmarje pri Jelšah': 'Savinjska', 'Šmartno ob Paki': 'Savinjska', 'Šoštanj': 'Savinjska', 'Štore': 'Savinjska',
-  'Tabor': 'Savinjska', 'Velenje': 'Savinjska', 'Vitanje': 'Savinjska', 'Vojnik': 'Savinjska',
-  'Vransko': 'Savinjska', 'Zreče': 'Savinjska', 'Žalec': 'Savinjska',
-
-  // Zasavska
-  'Hrastnik': 'Zasavska', 'Litija': 'Zasavska', 'Trbovlje': 'Zasavska', 'Zagorje ob Savi': 'Zasavska',
-
-  // Posavska
-  'Bistrica ob Sotli': 'Posavska', 'Brežice': 'Posavska', 'Kostanjevica na Krki': 'Posavska',
-  'Krško': 'Posavska', 'Radeče': 'Posavska', 'Sevnica': 'Posavska',
-
-  // Jugovzhodna Slovenija
-  'Črnomelj': 'Jugovzhodna Slovenija', 'Dolenjske Toplice': 'Jugovzhodna Slovenija', 'Kočevje': 'Jugovzhodna Slovenija',
-  'Kostel': 'Jugovzhodna Slovenija', 'Loški Potok': 'Jugovzhodna Slovenija', 'Metlika': 'Jugovzhodna Slovenija',
-  'Mirna': 'Jugovzhodna Slovenija', 'Mirna Peč': 'Jugovzhodna Slovenija', 'Mokronog - Trebelno': 'Jugovzhodna Slovenija',
-  'Novo mesto': 'Jugovzhodna Slovenija', 'Osilnica': 'Jugovzhodna Slovenija', 'Ribnica': 'Jugovzhodna Slovenija',
-  'Semič': 'Jugovzhodna Slovenija', 'Sodražica': 'Jugovzhodna Slovenija', 'Straža': 'Jugovzhodna Slovenija',
-  'Šentjernej': 'Jugovzhodna Slovenija', 'Šentrupert': 'Jugovzhodna Slovenija', 'Škocjan': 'Jugovzhodna Slovenija',
-  'Šmarješke Toplice': 'Jugovzhodna Slovenija', 'Trebnje': 'Jugovzhodna Slovenija', 'Žužemberk': 'Jugovzhodna Slovenija',
-
-  // Osrednjeslovenska
-  'Borovnica': 'Osrednjeslovenska', 'Brezovica': 'Osrednjeslovenska', 'Dobrepolje': 'Osrednjeslovenska',
-  'Dobrova - Polhov Gradec': 'Osrednjeslovenska', 'Dol pri Ljubljani': 'Osrednjeslovenska', 'Domžale': 'Osrednjeslovenska',
-  'Grosuplje': 'Osrednjeslovenska', 'Horjul': 'Osrednjeslovenska', 'Ig': 'Osrednjeslovenska',
-  'Ivančna Gorica': 'Osrednjeslovenska', 'Kamnik': 'Osrednjeslovenska', 'Komenda': 'Osrednjeslovenska',
-  'Ljubljana': 'Osrednjeslovenska', 'Log - Dragomer': 'Osrednjeslovenska', 'Logatec': 'Osrednjeslovenska',
-  'Lukovica': 'Osrednjeslovenska', 'Medvode': 'Osrednjeslovenska', 'Mengeš': 'Osrednjeslovenska',
-  'Moravče': 'Osrednjeslovenska', 'Škofljica': 'Osrednjeslovenska', 'Šmartno pri Litiji': 'Osrednjeslovenska',
-  'Trzin': 'Osrednjeslovenska', 'Velike Lašče': 'Osrednjeslovenska', 'Vodice': 'Osrednjeslovenska',
-  'Vrhnika': 'Osrednjeslovenska',
-
-  // Gorenjska
-  'Bled': 'Gorenjska', 'Bohinj': 'Gorenjska', 'Cerklje na Gorenjskem': 'Gorenjska', 'Gorenja vas - Poljane': 'Gorenjska',
-  'Gorje': 'Gorenjska', 'Jesenice': 'Gorenjska', 'Jezersko': 'Gorenjska', 'Kranj': 'Gorenjska',
-  'Kranjska Gora': 'Gorenjska', 'Naklo': 'Gorenjska', 'Preddvor': 'Gorenjska', 'Radovljica': 'Gorenjska',
-  'Šenčur': 'Gorenjska', 'Škofja Loka': 'Gorenjska', 'Tržič': 'Gorenjska', 'Železniki': 'Gorenjska',
-  'Žiri': 'Gorenjska', 'Žirovnica': 'Gorenjska',
-
-  // Primorsko-notranjska
-  'Bloke': 'Primorsko-notranjska', 'Cerknica': 'Primorsko-notranjska', 'Ilirska Bistrica': 'Primorsko-notranjska',
-  'Loška dolina': 'Primorsko-notranjska', 'Pivka': 'Primorsko-notranjska', 'Postojna': 'Primorsko-notranjska',
-
-  // Goriška
-  'Ajdovščina': 'Goriška', 'Bovec': 'Goriška', 'Brda': 'Goriška', 'Cerkno': 'Goriška',
-  'Idrija': 'Goriška', 'Kanal ob Soči': 'Goriška', 'Kobarid': 'Goriška', 'Miren - Kostanjevica': 'Goriška',
-  'Nova Gorica': 'Goriška', 'Renče - Vogrsko': 'Goriška', 'Šempeter - Vrtojba': 'Goriška', 'Tolmin': 'Goriška',
-  'Vipava': 'Goriška',
-
-  // Obalno-kraška
-  'Ankaran': 'Obalno-kraška', 'Divača': 'Obalno-kraška', 'Hrpelje - Kozina': 'Obalno-kraška',
-  'Izola': 'Obalno-kraška', 'Komen': 'Obalno-kraška', 'Koper': 'Obalno-kraška', 'Piran': 'Obalno-kraška',
-  'Sežana': 'Obalno-kraška',
-};
-
-export const SLOVENIAN_CITIES = Object.keys(MUNICIPALITY_TO_REGION).sort((a, b) =>
-  a.localeCompare(b, 'sl')
-);
-
-export function getRegionForCity(cityName: string): string {
-  return MUNICIPALITY_TO_REGION[cityName] || 'Osrednjeslovenska';
-}
-
-export const REGION_CENTER_GPS: Record<string, { lat: number; lon: number }> = {
-  'Pomurska': { lat: 46.6625, lon: 16.1664 },
-  'Podravska': { lat: 46.4800, lon: 15.6500 },
-  'Koroška': { lat: 46.5103, lon: 15.0804 },
-  'Savinjska': { lat: 46.2397, lon: 15.2677 },
-  'Zasavska': { lat: 46.1500, lon: 15.0500 },
-  'Posavska': { lat: 45.9500, lon: 15.4900 },
-  'Jugovzhodna Slovenija': { lat: 45.8040, lon: 15.1689 },
-  'Osrednjeslovenska': { lat: 46.0569, lon: 14.5058 },
-  'Gorenjska': { lat: 46.2389, lon: 14.3556 },
-  'Primorsko-notranjska': { lat: 45.7744, lon: 14.2153 },
-  'Goriška': { lat: 45.9560, lon: 13.6484 },
-  'Obalno-kraška': { lat: 45.5481, lon: 13.7302 },
-};
-
 export interface PostalCodeInfo {
   code: string;
   name: string;
-  region: string;
   lat: number;
   lon: number;
 }
 
-// Osnovni seznam poštnih številk s koordinatami za natančen izračun radija (km)
-export const SLOVENIAN_POSTAL_CODES: PostalCodeInfo[] = [
-  { code: '1000', name: 'Ljubljana', region: 'Osrednjeslovenska', lat: 46.0569, lon: 14.5058 },
-  { code: '1230', name: 'Domžale', region: 'Osrednjeslovenska', lat: 46.1377, lon: 14.5937 },
-  { code: '1241', name: 'Kamnik', region: 'Osrednjeslovenska', lat: 46.2259, lon: 14.6121 },
-  { code: '1290', name: 'Grosuplje', region: 'Osrednjeslovenska', lat: 45.9558, lon: 14.6589 },
-  { code: '1360', name: 'Vrhnika', region: 'Osrednjeslovenska', lat: 45.9635, lon: 14.2948 },
-  { code: '2000', name: 'Maribor', region: 'Podravska', lat: 46.5547, lon: 15.6459 },
-  { code: '2250', name: 'Ptuj', region: 'Podravska', lat: 46.4201, lon: 15.8702 },
-  { code: '2270', name: 'Ormož', region: 'Podravska', lat: 46.4086, lon: 16.1539 },
-  { code: '2310', name: 'Slovenska Bistrica', region: 'Podravska', lat: 46.3928, lon: 15.5744 },
-  { code: '2317', name: 'Oplotnica', region: 'Podravska', lat: 46.3878, lon: 15.4467 },
-  { code: '2380', name: 'Slovenj Gradec', region: 'Koroška', lat: 46.5103, lon: 15.0804 },
-  { code: '2390', name: 'Ravne na Koroškem', region: 'Koroška', lat: 46.5430, lon: 14.9692 },
-  { code: '3000', name: 'Celje', region: 'Savinjska', lat: 46.2397, lon: 15.2677 },
-  { code: '3210', name: 'Slovenske Konjice', region: 'Savinjska', lat: 46.3367, lon: 15.4258 },
-  { code: '3214', name: 'Zreče', region: 'Savinjska', lat: 46.3746, lon: 15.3853 },
-  { code: '3320', name: 'Velenje', region: 'Savinjska', lat: 46.3592, lon: 15.1103 },
-  { code: '3310', name: 'Žalec', region: 'Savinjska', lat: 46.2515, lon: 15.1639 },
-  { code: '4000', name: 'Kranj', region: 'Gorenjska', lat: 46.2389, lon: 14.3556 },
-  { code: '4220', name: 'Škofja Loka', region: 'Gorenjska', lat: 46.1655, lon: 14.3063 },
-  { code: '4240', name: 'Radovljica', region: 'Gorenjska', lat: 46.3444, lon: 14.1744 },
-  { code: '4260', name: 'Bled', region: 'Gorenjska', lat: 46.3683, lon: 14.1146 },
-  { code: '4270', name: 'Jesenice', region: 'Gorenjska', lat: 46.4306, lon: 14.0669 },
-  { code: '5000', name: 'Nova Gorica', region: 'Goriška', lat: 45.9560, lon: 13.6484 },
-  { code: '5220', name: 'Tolmin', region: 'Goriška', lat: 46.1830, lon: 13.7332 },
-  { code: '5270', name: 'Ajdovščina', region: 'Goriška', lat: 45.8860, lon: 13.9095 },
-  { code: '5280', name: 'Idrija', region: 'Goriška', lat: 46.0028, lon: 14.0306 },
-  { code: '6000', name: 'Koper', region: 'Obalno-kraška', lat: 45.5481, lon: 13.7302 },
-  { code: '6210', name: 'Sežana', region: 'Obalno-kraška', lat: 45.7092, lon: 13.8733 },
-  { code: '6230', name: 'Postojna', region: 'Primorsko-notranjska', lat: 45.7744, lon: 14.2153 },
-  { code: '6310', name: 'Izola', region: 'Obalno-kraška', lat: 45.5369, lon: 13.6619 },
-  { code: '6330', name: 'Piran', region: 'Obalno-kraška', lat: 45.5283, lon: 13.5681 },
-  { code: '8000', name: 'Novo mesto', region: 'Jugovzhodna Slovenija', lat: 45.8040, lon: 15.1689 },
-  { code: '8210', name: 'Trebnje', region: 'Jugovzhodna Slovenija', lat: 45.9042, lon: 15.0128 },
-  { code: '8250', name: 'Brežice', region: 'Posavska', lat: 45.9033, lon: 15.5911 },
-  { code: '8270', name: 'Krško', region: 'Posavska', lat: 45.9592, lon: 15.4917 },
-  { code: '8290', name: 'Sevnica', region: 'Posavska', lat: 46.0078, lon: 15.3156 },
-  { code: '9000', name: 'Murska Sobota', region: 'Pomurska', lat: 46.6625, lon: 16.1664 },
-  { code: '9220', name: 'Lendava', region: 'Pomurska', lat: 46.5649, lon: 16.4509 },
-  { code: '9240', name: 'Ljutomer', region: 'Pomurska', lat: 46.5208, lon: 16.1975 },
-  { code: '9250', name: 'Gornja Radgona', region: 'Pomurska', lat: 46.6733, lon: 15.9922 },
+// Uradni seznam poštnih številk in pošt za naslavljanje v Sloveniji
+const RAW_POSTAL_CODES: Array<[string, string]> = [
+  ['8341', 'Adlešiči'], ['5270', 'Ajdovščina'], ['6280', 'Ankaran/Ancarano'], ['9253', 'Apače'],
+  ['8253', 'Artiče'], ['4275', 'Begunje na Gorenjskem'], ['1382', 'Begunje pri Cerknici'], ['9231', 'Beltinci'],
+  ['2234', 'Benedikt'], ['2345', 'Bistrica ob Dravi'], ['3256', 'Bistrica ob Sotli'], ['8259', 'Bizeljsko'],
+  ['1223', 'Blagovica'], ['8283', 'Blanca'], ['4260', 'Bled'], ['4273', 'Blejska Dobrava'],
+  ['9265', 'Bodonci'], ['9222', 'Bogojina'], ['4263', 'Bohinjska Bela'], ['4264', 'Bohinjska Bistrica'],
+  ['4265', 'Bohinjsko jezero'], ['1353', 'Borovnica'], ['8294', 'Boštanj'], ['5230', 'Bovec'],
+  ['5295', 'Branik'], ['3314', 'Braslovče'], ['5223', 'Breginj'], ['8280', 'Brestanica'],
+  ['2354', 'Bresternica'], ['4243', 'Brezje'], ['1351', 'Brezovica pri Ljubljani'], ['8250', 'Brežice'],
+  ['4210', 'Brnik - aerodrom'], ['8321', 'Brusnice'], ['3255', 'Buče'], ['8276', 'Bučka'],
+  ['9261', 'Cankova'], ['3000', 'Celje'], ['3001', 'Celje - poštni predali'], ['4207', 'Cerklje na Gorenjskem'],
+  ['8263', 'Cerklje ob Krki'], ['1380', 'Cerknica'], ['5282', 'Cerkno'], ['2236', 'Cerkvenjak'],
+  ['2215', 'Ceršak'], ['2326', 'Cirkovce'], ['2282', 'Cirkulane'], ['5273', 'Col'],
+  ['8251', 'Čatež ob Savi'], ['1413', 'Čemšenik'], ['5253', 'Čepovan'], ['9232', 'Črenšovci'],
+  ['2393', 'Črna na Koroškem'], ['6275', 'Črni Kal'], ['5274', 'Črni Vrh nad Idrijo'], ['5262', 'Črniče'],
+  ['8340', 'Črnomelj'], ['6271', 'Dekani'], ['5210', 'Deskle'], ['2253', 'Destrnik'],
+  ['6215', 'Divača'], ['1233', 'Dob'], ['3224', 'Dobje pri Planini'], ['8257', 'Dobova'],
+  ['1423', 'Dobovec'], ['5263', 'Dobravlje'], ['3204', 'Dobrna'], ['8211', 'Dobrnič'],
+  ['1356', 'Dobrova'], ['9223', 'Dobrovnik/Dobronak'], ['5212', 'Dobrovo v Brdih'], ['1431', 'Dol pri Hrastniku'],
+  ['1262', 'Dol pri Ljubljani'], ['1273', 'Dole pri Litiji'], ['1331', 'Dolenja vas'], ['8350', 'Dolenjske Toplice'],
+  ['1230', 'Domžale'], ['2252', 'Dornava'], ['5294', 'Dornberk'], ['1319', 'Draga'],
+  ['8343', 'Dragatuš'], ['3222', 'Dramlje'], ['2370', 'Dravograd'], ['4203', 'Duplje'],
+  ['6221', 'Dutovlje'], ['8361', 'Dvor'], ['2343', 'Fala'], ['9208', 'Fokovci'],
+  ['2313', 'Fram'], ['3213', 'Frankolovo'], ['1274', 'Gabrovka'], ['8254', 'Globoko'],
+  ['5275', 'Godovič'], ['4204', 'Golnik'], ['3303', 'Gomilsko'], ['4224', 'Gorenja vas'],
+  ['3263', 'Gorica pri Slivnici'], ['2272', 'Gorišnica'], ['9250', 'Gornja Radgona'], ['3342', 'Gornji Grad'],
+  ['4282', 'Gozd Martuljek'], ['6272', 'Gračišče'], ['9264', 'Grad'], ['8332', 'Gradac'],
+  ['1384', 'Grahovo'], ['5242', 'Grahovo ob Bači'], ['5251', 'Grgar'], ['3302', 'Griže'],
+  ['3231', 'Grobelno'], ['1290', 'Grosuplje'], ['2288', 'Hajdina'], ['8362', 'Hinje'],
+  ['2311', 'Hoče'], ['9205', 'Hodoš/Hodos'], ['1354', 'Horjul'], ['1372', 'Hotedršica'],
+  ['1430', 'Hrastnik'], ['6225', 'Hruševje'], ['4276', 'Hrušica'], ['5280', 'Idrija'],
+  ['1292', 'Ig'], ['6250', 'Ilirska Bistrica'], ['6251', 'Ilirska Bistrica - Trnovo'], ['1295', 'Ivančna Gorica'],
+  ['2259', 'Ivanjkovci'], ['1411', 'Izlake'], ['6310', 'Izola/Isola'], ['2222', 'Jakobski Dol'],
+  ['2221', 'Jarenina'], ['6254', 'Jelšane'], ['4270', 'Jesenice'], ['8261', 'Jesenice na Dolenjskem'],
+  ['3273', 'Jurklošter'], ['2223', 'Jurovski Dol'], ['2256', 'Juršinci'], ['5214', 'Kal nad Kanalom'],
+  ['3233', 'Kalobje'], ['4246', 'Kamna Gorica'], ['2351', 'Kamnica'], ['1241', 'Kamnik'],
+  ['5213', 'Kanal'], ['8258', 'Kapele'], ['2362', 'Kapla'], ['2325', 'Kidričevo'],
+  ['1412', 'Kisovec'], ['6253', 'Knežak'], ['5222', 'Kobarid'], ['9227', 'Kobilje'],
+  ['1330', 'Kočevje'], ['1338', 'Kočevska Reka'], ['2276', 'Kog'], ['5211', 'Kojsko'],
+  ['6223', 'Komen'], ['1218', 'Komenda'], ['6000', 'Koper - Capodistria'], ['6001', 'Koper - Capodistria - poštni predali'],
+  ['8282', 'Koprivnica'], ['5296', 'Kostanjevica na Krasu'], ['8311', 'Kostanjevica na Krki'], ['1336', 'Kostel'],
+  ['6256', 'Košana'], ['2394', 'Kotlje'], ['6240', 'Kozina'], ['3260', 'Kozje'],
+  ['4000', 'Kranj'], ['4001', 'Kranj - poštni predali'], ['4280', 'Kranjska Gora'], ['1281', 'Kresnice'],
+  ['4294', 'Križe'], ['9206', 'Križevci'], ['9242', 'Križevci pri Ljutomeru'], ['1301', 'Krka'],
+  ['8296', 'Krmelj'], ['4245', 'Kropa'], ['8262', 'Krška vas'], ['8270', 'Krško'],
+  ['9263', 'Kuzma'], ['2318', 'Laporje'], ['3270', 'Laško'], ['1219', 'Laze v Tuhinju'],
+  ['2230', 'Lenart v Slovenskih goricah'], ['9220', 'Lendava/Lendva'], ['4248', 'Lesce'], ['3261', 'Lesično'],
+  ['8273', 'Leskovec pri Krškem'], ['2372', 'Libeliče'], ['2341', 'Limbuš'], ['1270', 'Litija'],
+  ['3202', 'Ljubečna'], ['1000', 'Ljubljana'], ['1001', 'Ljubljana - poštni predali'], ['1231', 'Ljubljana - Črnuče'],
+  ['1261', 'Ljubljana - Dobrunje'], ['1260', 'Ljubljana - Polje'], ['1002', 'Ljubljana - poštni center'],
+  ['1210', 'Ljubljana - Šentvid'], ['1211', 'Ljubljana - Šmartno'], ['3333', 'Ljubno ob Savinji'], ['9240', 'Ljutomer'],
+  ['3215', 'Loče'], ['5231', 'Log pod Mangartom'], ['1358', 'Log pri Brezovici'], ['1370', 'Logatec'],
+  ['1434', 'Loka pri Zidanem Mostu'], ['3223', 'Loka pri Žusmu'], ['6219', 'Lokev'], ['1318', 'Loški Potok'],
+  ['2324', 'Lovrenc na Dravskem polju'], ['2344', 'Lovrenc na Pohorju'], ['3334', 'Luče'], ['1225', 'Lukovica'],
+  ['9202', 'Mačkovci'], ['2322', 'Majšperk'], ['2321', 'Makole'], ['9243', 'Mala Nedelja'],
+  ['2229', 'Malečnik'], ['6273', 'Marezige'], ['2000', 'Maribor'], ['2001', 'Maribor - poštni predali'],
+  ['2206', 'Marjeta na Dravskem polju'], ['2281', 'Markovci'], ['9221', 'Martjanci'], ['6242', 'Materija'],
+  ['4211', 'Mavčiče'], ['1215', 'Medvode'], ['1234', 'Mengeš'], ['8330', 'Metlika'],
+  ['2392', 'Mežica'], ['2204', 'Miklavž na Dravskem polju'], ['2275', 'Miklavž pri Ormožu'], ['5291', 'Miren'],
+  ['8233', 'Mirna'], ['8216', 'Mirna Peč'], ['2382', 'Mislinja'], ['4281', 'Mojstrana'],
+  ['8230', 'Mokronog'], ['1251', 'Moravče'], ['9226', 'Moravske Toplice'], ['5216', 'Most na Soči'],
+  ['1221', 'Motnik'], ['3330', 'Mozirje'], ['9000', 'Murska Sobota'], ['9001', 'Murska Sobota - poštni predali'],
+  ['2366', 'Muta'], ['4202', 'Naklo'], ['3331', 'Nazarje'], ['1357', 'Notranje Gorice'],
+  ['3203', 'Nova Cerkev'], ['5000', 'Nova Gorica'], ['5001', 'Nova Gorica - poštni predali'], ['1385', 'Nova vas'],
+  ['8000', 'Novo mesto'], ['8001', 'Novo mesto - poštni predali'], ['6243', 'Obrov'], ['9233', 'Odranci'],
+  ['2317', 'Oplotnica'], ['2312', 'Orehova vas'], ['2270', 'Ormož'], ['1316', 'Ortnek'],
+  ['1337', 'Osilnica'], ['8222', 'Otočec'], ['2361', 'Ožbalt'], ['2231', 'Pernica'],
+  ['2211', 'Pesnica pri Mariboru'], ['9203', 'Petrovci'], ['3301', 'Petrovče'], ['6330', 'Piran/Pirano'],
+  ['8255', 'Pišece'], ['6257', 'Pivka'], ['6232', 'Planina'], ['3225', 'Planina pri Sevnici'],
+  ['6276', 'Pobegi'], ['8312', 'Podbočje'], ['5243', 'Podbrdo'], ['3254', 'Podčetrtek'],
+  ['2273', 'Podgorci'], ['6216', 'Podgorje'], ['2381', 'Podgorje pri Slovenj Gradcu'], ['6244', 'Podgrad'],
+  ['1414', 'Podkum'], ['2286', 'Podlehnik'], ['5272', 'Podnanos'], ['4244', 'Podnart'],
+  ['3241', 'Podplat'], ['3257', 'Podsreda'], ['2363', 'Podvelka'], ['2208', 'Pohorje'],
+  ['2257', 'Polenšak'], ['1355', 'Polhov Gradec'], ['4223', 'Poljane nad Škofjo Loko'], ['2319', 'Poljčane'],
+  ['1272', 'Polšnik'], ['3313', 'Polzela'], ['3232', 'Ponikva'], ['6320', 'Portorož/Portorose'],
+  ['6230', 'Postojna'], ['2331', 'Pragersko'], ['3312', 'Prebold'], ['4205', 'Preddvor'],
+  ['6255', 'Prem'], ['1352', 'Preserje'], ['6258', 'Prestranek'], ['2391', 'Prevalje'],
+  ['3262', 'Prevorje'], ['1276', 'Primskovo'], ['3253', 'Pristava pri Mestinju'], ['9207', 'Prosenjakovci/Partosfalva'],
+  ['5297', 'Prvačina'], ['2250', 'Ptuj'], ['2323', 'Ptujska Gora'], ['9201', 'Puconci'],
+  ['2327', 'Rače'], ['1433', 'Radeče'], ['9252', 'Radenci'], ['2360', 'Radlje ob Dravi'],
+  ['1235', 'Radomlje'], ['4240', 'Radovljica'], ['8274', 'Raka'], ['1381', 'Rakek'],
+  ['4283', 'Rateče - Planica'], ['2390', 'Ravne na Koroškem'], ['9246', 'Razkrižje'], ['3332', 'Rečica ob Savinji'],
+  ['5292', 'Renče'], ['1310', 'Ribnica'], ['2364', 'Ribnica na Pohorju'], ['3272', 'Rimske Toplice'],
+  ['1314', 'Rob'], ['5215', 'Ročinj'], ['3250', 'Rogaška Slatina'], ['9262', 'Rogašovci'],
+  ['3252', 'Rogatec'], ['1373', 'Rovte'], ['2342', 'Ruše'], ['1282', 'Sava'],
+  ['6333', 'Sečovlje/Sicciole'], ['4227', 'Selca'], ['2352', 'Selnica ob Dravi'], ['8333', 'Semič'],
+  ['8281', 'Senovo'], ['6224', 'Senožeče'], ['8290', 'Sevnica'], ['6210', 'Sežana'],
+  ['2214', 'Sladki Vrh'], ['5283', 'Slap ob Idrijci'], ['2380', 'Slovenj Gradec'], ['2310', 'Slovenska Bistrica'],
+  ['3210', 'Slovenske Konjice'], ['1216', 'Smlednik'], ['5232', 'Soča'], ['1317', 'Sodražica'],
+  ['3335', 'Solčava'], ['5250', 'Solkan'], ['4229', 'Sorica'], ['4225', 'Sovodenj'],
+  ['5281', 'Spodnja Idrija'], ['2241', 'Spodnji Duplek'], ['9245', 'Spodnji Ivanjci'], ['2277', 'Središče ob Dravi'],
+  ['4267', 'Srednja vas v Bohinju'], ['8256', 'Sromlje'], ['5224', 'Srpenica'], ['1242', 'Stahovica'],
+  ['1332', 'Stara Cerkev'], ['8342', 'Stari trg ob Kolpi'], ['1386', 'Stari trg pri Ložu'], ['2205', 'Starše'],
+  ['2289', 'Stoperce'], ['8322', 'Stopiče'], ['3206', 'Stranice'], ['8351', 'Straža'],
+  ['1313', 'Struge'], ['8293', 'Studenec'], ['8331', 'Suhor'], ['2353', 'Sv. Duh na Ostrem Vrhu'],
+  ['2233', 'Sveta Ana v Slovenskih goricah'], ['2235', 'Sveta Trojica v Slovenskih goricah'], ['9244', 'Sveti Jurij ob Ščavnici'],
+  ['3264', 'Sveti Štefan'], ['2258', 'Sveti Tomaž'], ['9204', 'Šalovci'], ['5261', 'Šempas'],
+  ['5290', 'Šempeter pri Gorici'], ['3311', 'Šempeter v Savinjski dolini'], ['4208', 'Šenčur'],
+  ['2212', 'Šentilj v Slovenskih goricah'], ['8297', 'Šentjanž'], ['2373', 'Šentjanž pri Dravogradu'],
+  ['8310', 'Šentjernej'], ['3230', 'Šentjur'], ['3271', 'Šentrupert'], ['8232', 'Šentrupert'],
+  ['1296', 'Šentvid pri Stični'], ['8275', 'Škocjan'], ['6281', 'Škofije'], ['4220', 'Škofja Loka'],
+  ['3211', 'Škofja vas'], ['1291', 'Škofljica'], ['6274', 'Šmarje'], ['1293', 'Šmarje - Sap'],
+  ['3240', 'Šmarje pri Jelšah'], ['8220', 'Šmarješke Toplice'], ['2315', 'Šmartno na Pohorju'],
+  ['3341', 'Šmartno ob Dreti'], ['3327', 'Šmartno ob Paki'], ['1275', 'Šmartno pri Litiji'],
+  ['2383', 'Šmartno pri Slovenj Gradcu'], ['3201', 'Šmartno v Rožni dolini'], ['3325', 'Šoštanj'],
+  ['6222', 'Štanjel'], ['3220', 'Štore'], ['3304', 'Tabor'], ['3221', 'Teharje'],
+  ['9251', 'Tišina'], ['5220', 'Tolmin'], ['3326', 'Topolšica'], ['2371', 'Trbonje'],
+  ['1420', 'Trbovlje'], ['8231', 'Trebelno'], ['8210', 'Trebnje'], ['5252', 'Trnovo pri Gorici'],
+  ['2254', 'Trnovska vas'], ['1222', 'Trojane'], ['1236', 'Trzin'], ['4290', 'Tržič'],
+  ['8295', 'Tržišče'], ['1311', 'Turjak'], ['9224', 'Turnišče'], ['8323', 'Uršna sela'],
+  ['1252', 'Vače'], ['3320', 'Velenje'], ['3322', 'Velenje'], ['8212', 'Velika Loka'],
+  ['2274', 'Velika Nedelja'], ['9225', 'Velika Polana'], ['1315', 'Velike Lašče'], ['8213', 'Veliki Gaber'],
+  ['9241', 'Veržej'], ['1312', 'Videm - Dobrepolje'], ['2284', 'Videm pri Ptuju'], ['8344', 'Vinica'],
+  ['5271', 'Vipava'], ['4212', 'Visoko'], ['1294', 'Višnja Gora'], ['3205', 'Vitanje'],
+  ['2255', 'Vitomarci'], ['1217', 'Vodice'], ['3212', 'Vojnik'], ['5293', 'Volčja Draga'],
+  ['2232', 'Voličina'], ['3305', 'Vransko'], ['6217', 'Vremski Britof'], ['1360', 'Vrhnika'],
+  ['2365', 'Vuhred'], ['2367', 'Vuzenica'], ['8292', 'Zabukovje'], ['1410', 'Zagorje ob Savi'],
+  ['1303', 'Zagradec'], ['2283', 'Zavrč'], ['8272', 'Zdole'], ['4201', 'Zgornja Besnica'],
+  ['2242', 'Zgornja Korena'], ['2201', 'Zgornja Kungota'], ['2316', 'Zgornja Ložnica'], ['2314', 'Zgornja Polskava'],
+  ['2213', 'Zgornja Velka'], ['4247', 'Zgornje Gorje'], ['4206', 'Zgornje Jezersko'], ['2285', 'Zgornji Leskovec'],
+  ['1432', 'Zidani Most'], ['3214', 'Zreče'], ['4209', 'Žabnica'], ['3310', 'Žalec'],
+  ['4228', 'Železniki'], ['2287', 'Žetale'], ['4226', 'Žiri'], ['4274', 'Žirovnica'],
+  ['8360', 'Žužemberk'],
 ];
 
-// Haversine formula: izračun zračne razdalje v km med dvema GPS točkama
+const SPECIFIC_GPS: Record<string, { lat: number; lon: number }> = {
+  '1000': { lat: 46.0569, lon: 14.5058 },
+  '1230': { lat: 46.1377, lon: 14.5937 },
+  '1241': { lat: 46.2259, lon: 14.6121 },
+  '1290': { lat: 45.9558, lon: 14.6589 },
+  '1360': { lat: 45.9635, lon: 14.2948 },
+  '2000': { lat: 46.5547, lon: 15.6459 },
+  '2250': { lat: 46.4201, lon: 15.8702 },
+  '2310': { lat: 46.3928, lon: 15.5744 },
+  '2317': { lat: 46.3878, lon: 15.4467 },
+  '2380': { lat: 46.5103, lon: 15.0804 },
+  '3000': { lat: 46.2397, lon: 15.2677 },
+  '3320': { lat: 46.3592, lon: 15.1103 },
+  '4000': { lat: 46.2389, lon: 14.3556 },
+  '4220': { lat: 46.1655, lon: 14.3063 },
+  '5000': { lat: 45.9560, lon: 13.6484 },
+  '6000': { lat: 45.5481, lon: 13.7302 },
+  '6230': { lat: 45.7744, lon: 14.2153 },
+  '6310': { lat: 45.5369, lon: 13.6619 },
+  '8000': { lat: 45.8040, lon: 15.1689 },
+  '9000': { lat: 46.6625, lon: 16.1664 },
+};
+
+function getApproxGpsForPostalPrefix(code: string): { lat: number; lon: number } {
+  if (code.startsWith('9')) return { lat: 46.6625, lon: 16.1664 };
+  if (code.startsWith('4')) return { lat: 46.2389, lon: 14.3556 };
+  if (code.startsWith('5')) return { lat: 45.9560, lon: 13.6484 };
+  if (code.startsWith('14')) return { lat: 46.1500, lon: 15.0500 };
+  if (code.startsWith('138') || code.startsWith('623') || code.startsWith('625')) return { lat: 45.7744, lon: 14.2153 };
+  if (code.startsWith('6')) return { lat: 45.5481, lon: 13.7302 };
+  if (code.startsWith('236') || code.startsWith('237') || code.startsWith('238') || code.startsWith('239')) return { lat: 46.5103, lon: 15.0804 };
+  if (code.startsWith('2')) return { lat: 46.4800, lon: 15.6500 };
+  if (code.startsWith('3')) return { lat: 46.2397, lon: 15.2677 };
+  if (code.startsWith('8')) return { lat: 45.8040, lon: 15.1689 };
+  return { lat: 46.0569, lon: 14.5058 };
+}
+
+export const SLOVENIAN_POSTAL_CODES: PostalCodeInfo[] = RAW_POSTAL_CODES.map(([code, name]) => {
+  const gps = SPECIFIC_GPS[code] || getApproxGpsForPostalPrefix(code);
+  return { code, name, lat: gps.lat, lon: gps.lon };
+});
+
 export function calculateDistanceKm(
   lat1: number,
   lon1: number,
@@ -196,7 +192,6 @@ export function calculateDistanceKm(
   return Math.round(R * c);
 }
 
-// Najdi GPS koordinate za občino ali poštno številko (npr. "2317 Oplotnica", "Oplotnica" ali "2317")
 export function getCoordinatesForLocation(locationText: string): { lat: number; lon: number } | null {
   if (!locationText) return null;
   const clean = locationText.trim().toLowerCase();
@@ -214,6 +209,5 @@ export function getCoordinatesForLocation(locationText: string): { lat: number; 
   );
   if (byPartial) return { lat: byPartial.lat, lon: byPartial.lon };
 
-  const region = getRegionForCity(locationText);
-  return REGION_CENTER_GPS[region] || null;
+  return { lat: 46.0569, lon: 14.5058 };
 }
